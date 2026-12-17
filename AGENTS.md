@@ -9,6 +9,7 @@ Read `CONTRIBUTING.md` too; everything there applies. If the two ever disagree, 
 - Source: `src/` (rules in `sim.js`, chapters and questions in `chapters.js`, the 3D world in `scene.js`, the screen in `main.js` and `index.html`), `tools/build.cjs`, `brand/`.
 - `reconcile.html` (Red Hat edition) and `reconcile-open.html` (general edition) are built by `npm run build`. Rebuild them and commit them with your change; never edit them by hand.
 - Every fact the game states is listed with its official source in `docs/facts.md`. A new or changed fact needs a row there.
+- The rules and every control are in `docs/playing.md`; CI, the repo layout and the design notes are in `docs/development.md` and `docs/design.md`.
 
 ```bash
 npm ci

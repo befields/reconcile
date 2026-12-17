@@ -12,7 +12,7 @@ npm test               # rules tests in Node
 npm run test:browser   # browser checks in headless Chrome (set CHROME_PATH if Chrome isn't at /usr/bin/google-chrome-stable)
 ```
 
-Commit the rebuilt HTML files with your change. CI runs all of this on every pull request.
+Commit the rebuilt HTML files with your change. CI runs all of this on every pull request. The repo layout is in [`docs/development.md`](docs/development.md), and the full rules in [`docs/playing.md`](docs/playing.md).
 
 ## House rules
 
