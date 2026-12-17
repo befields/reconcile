@@ -1,0 +1,138 @@
+// Browser tests (headless Chrome, WebGL via SwiftShader). Run through hub-remote: node tests/browser-test.cjs
+// Checks the page runs offline with no errors, the title teaches, a wave can be played with the real controls,
+// mistakes give a why card that stays 5 s with play paused, the knowledge check gates the next chapter,
+// and takes screenshots of several chapters on desktop and phone, light and dark.
+'use strict';
+const puppeteer = require('puppeteer-core');
+const path = require('path'), fs = require('fs');
+const ROOT = path.join(__dirname, '..');
+const out = path.join(ROOT, 'shots'); fs.mkdirSync(out, { recursive: true });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const fails = [];
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
+
+(async () => {
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome-stable', headless: 'new',
+    args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  });
+  const open = async (file, vp = { width: 1440, height: 900 }, scheme = 'light') => {
+    const page = await browser.newPage();
+    const errors = [], requests = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.setRequestInterception(true);
+    page.on('request', (r) => { if (!r.url().startsWith('file:') && !r.url().startsWith('data:')) requests.push(r.url()); r.continue(); });
+    await page.setViewport(vp);
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
+    await page.evaluateOnNewDocument(() => localStorage.clear());
+    await page.goto('file://' + path.join(ROOT, file.split('?')[0]) + (file.includes('?') ? '?' + file.split('?')[1] : ''));
+    await wait(1500);
+    return { page, errors, requests };
+  };
+
+  for (const file of ['reconcile.html', 'reconcile-open.html']) {
+    const { page, errors, requests } = await open(file);
+    const t = await page.$eval('#card', (e) => e.innerText);
+    check(/What you'll learn/.test(t) && /How to play/.test(t), `${file}: title says what you'll learn and how to play`);
+    check(errors.length === 0, `${file}: no errors (${errors.slice(0, 3).join(' | ')})`);
+    check(requests.length === 0, `${file}: no network requests (${requests.slice(0, 3).join(' ')})`);
+    const brand = await page.$$eval('img[alt="Red Hat"]', (x) => x.length);
+    check(file === 'reconcile.html' ? brand > 0 : brand === 0, `${file}: Red Hat logo only in the Red Hat edition`);
+    if (file === 'reconcile.html') await page.screenshot({ path: path.join(out, 'title.png') });
+    await page.close();
+  }
+
+  // play chapter 1, wave 1 with the controls
+  {
+    const { page, errors } = await open('reconcile.html');
+    await page.click('[data-chapter="0"]'); await wait(300);
+    check((await page.$eval('#card', (e) => e.innerText)).includes("What you'll learn"), 'chapter card says what you will learn');
+    await page.click('[data-close]'); await wait(300);
+    const banner = await page.$eval('#banner', (e) => e.innerText);
+    check(/You'll learn/.test(banner) && /Start wave/.test(banner), 'build banner shows the lesson and Start wave');
+    await page.screenshot({ path: path.join(out, 'meadow-build.png') });
+    // try to start with no tower: refused
+    await page.keyboard.press('Space'); await wait(200);
+    check(await page.evaluate(() => RC.G.S.phase === 'build'), 'wave 1 does not start without a tower');
+    // tap a stone circle on the map
+    const p = await page.evaluate(() => { const s = RC.G.spots()[0]; return RC.V().toScreen(s.x, 0.9, s.z); });
+    await page.mouse.click(p.x, p.y); await wait(200);
+    check(await page.evaluate(() => RC.G.copies().length === 1), 'tapping a stone circle builds a tower');
+    await page.click('#bStart'); await wait(300);
+    await page.evaluate(() => RC.step(4));
+    await wait(400);
+    await page.screenshot({ path: path.join(out, 'meadow-wave.png') });
+    await page.evaluate(() => { for (let i = 0; i < 60 && RC.G.S.phase === 'wave'; i++) RC.step(2); });
+    await wait(1200);
+    const won = await page.evaluate(() => [RC.G.S.phase, RC.modal(), document.getElementById('card').innerText]);
+    check(won[0] === 'won' && won[1] === 'won' && /Kubernetes calls it/.test(won[2]), `wave 1 won and the card names the Kubernetes word (${won[0]}/${won[1]})`);
+    await page.screenshot({ path: path.join(out, 'meadow-won.png') });
+    await page.click('#bNext'); await wait(300);
+    // wave 2: a question; answer it wrong: why card stays 5 s and play is paused
+    await page.click('#bQuiz'); await wait(300);
+    const qa = await page.evaluate(() => RC.G.question().a);
+    await page.click(`[data-ans="${(qa + 1) % 3}"]`); await wait(900);
+    const w = await page.evaluate(() => [RC.modal(), document.getElementById('whyOk').disabled, document.getElementById('card').innerText]);
+    check(w[0] === 'why' && w[1] === true && /right answer/.test(w[2]) && /Why/.test(w[2]), 'a wrong answer shows a why card with the right answer, locked at first');
+    await page.screenshot({ path: path.join(out, 'why-card.png') });
+    const t0 = await page.evaluate(() => RC.G.S.t);
+    await page.waitForFunction(() => !document.getElementById('whyOk').disabled, { timeout: 20000 });
+    const held = await page.evaluate(() => RC_WHY.unlocked - RC_WHY.opened);
+    check(held >= 5000, `why card stays locked at least 5 s (${Math.round(held)} ms)`);
+    check(await page.evaluate((a) => RC.G.S.t === a, t0), 'play stayed paused under the why card');
+    await page.click('#whyOk'); await wait(200);
+    check(await page.evaluate(() => RC.G.S.quizQueue.length > 0 && RC.G.S.misses.length === 1), 'the missed question goes back in the queue');
+    check(errors.length === 0, `no errors while playing (${errors.slice(0, 3).join(' | ')})`);
+    // knowledge check: a miss is explained and asked again; all right opens chapter 2
+    await page.evaluate(() => { RC.closeModal(); RC.knowledgeCheck(); });
+    await page.click('#bCheck'); await wait(200);
+    let asked = 0, wrongOnce = false;
+    for (let i = 0; i < 8 && (await page.evaluate(() => RC.modal())) === 'quiz'; i++) {
+      const a = await page.evaluate(() => { const q = document.querySelector('#card p b').innerText; return RC.QUIZ[Object.keys(RC.QUIZ).find((k) => RC.QUIZ[k].q === q)].a; });
+      asked++;
+      if (!wrongOnce) { wrongOnce = true; await page.click(`[data-ans="${(a + 1) % 3}"]`); await wait(800); await page.evaluate(() => RC.skipWhy()); await wait(200); continue; }
+      await page.click(`[data-ans="${a}"]`); await wait(800);
+      if ((await page.evaluate(() => RC.modal())) === 'right') { await page.click('[data-close]'); await wait(200); }
+    }
+    const end = await page.evaluate(() => [RC.modal(), document.getElementById('card').innerText, (JSON.parse(localStorage.getItem('reconcile-v3') || '{}').mastered || [])]);
+    if (end[0] !== 'end') console.log('DEBUG knowledge check:', asked, end[0], end[1].slice(0, 300));
+    check(asked === 5, `knowledge check re-asks the missed question (asked ${asked})`);
+    check(end[0] === 'end' && /You can now/.test(end[1]) && /right answer/.test(end[1]) && /Go deeper/.test(end[1]) && /Next: Chapter 2/.test(end[1]), 'end card: you can now, misses with the right answer, go deeper, next chapter');
+    check(end[2].includes('meadow'), 'passing the check masters chapter 1');
+    await page.screenshot({ path: path.join(out, 'end-card.png') });
+    await page.close();
+  }
+
+  // booth mode: every chapter open, nothing saved. Easy: the same game, slower.
+  {
+    const { page, errors } = await open('reconcile.html?booth');
+    check(await page.$eval('[data-chapter="9"]', (b) => !b.disabled), 'booth mode: every chapter is open');
+    await page.click('#easy'); await wait(100);
+    await page.click('[data-chapter="0"]'); await wait(200); await page.click('[data-close]'); await wait(200);
+    await page.evaluate(() => { RC.G.tapSpot(RC.G.spots()[0].id); RC.G.start(); });
+    const t0 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
+    await wait(3000);
+    const t1 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
+    const rate = (t1[0] - t0[0]) / (t1[1] - t0[1]);
+    check(rate > 0.4 && rate < 0.75, `Easy runs the game slower (game seconds per real second: ${rate.toFixed(2)})`);
+    check(await page.evaluate(() => localStorage.getItem('reconcile-v3') === null), 'booth mode saves nothing');
+    check(errors.length === 0, `booth: no errors (${errors.slice(0, 2).join(' | ')})`);
+    await page.close();
+  }
+
+  // screenshots of other chapters, desktop and phone, light and dark
+  const shots = [['canyon', 1, { width: 1440, height: 900 }, 'light'], ['volcano', 4, { width: 1440, height: 900 }, 'dark'], ['caves', 7, { width: 1280, height: 800 }, 'light'], ['harbor', 6, { width: 390, height: 844, isMobile: true, hasTouch: true }, 'light'], ['keep', 9, { width: 390, height: 844, isMobile: true, hasTouch: true }, 'dark']];
+  for (const [id, i, vp, scheme] of shots) {
+    const { page, errors } = await open('reconcile.html', vp, scheme);
+    await page.evaluate((n, dark) => { RC.startChapter(n, { quiet: true }); if (dark) document.getElementById('bTheme').click(); }, i, scheme === 'dark');
+    await page.evaluate(() => { RC.G.S.gold = 9999; RC.G.S.phase = 'build'; for (const s of RC.G.ch.sites.slice(1, 4)) RC.G.buyMachine(s.id); RC.G.setDraft('want', 8); RC.G.apply(); RC.step(6); RC.G.start(); RC.step(6); });
+    await wait(1500);
+    await page.screenshot({ path: path.join(out, `${id}-${vp.width}-${scheme}.png`) });
+    check(errors.length === 0, `${id}: no errors (${errors.slice(0, 2).join(' | ')})`);
+    await page.close();
+  }
+  await browser.close();
+  console.log(fails.length ? `\n${fails.length} FAILED` : '\nall passed');
+  process.exit(fails.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

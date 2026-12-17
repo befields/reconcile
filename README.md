@@ -1,60 +1,64 @@
 # Reconcile
 
-A game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. First you keep a little online shop running by hand, starting copies as they stop and machines fail. It gets hectic. Then a robot (a controller) takes over: you only write down what you want in a plan and press Apply, and the robot keeps making it true. Each level shows one new idea in plain English, lets you try it, then challenges you. The real Kubernetes words appear as you earn them.
+A 3D tower defense game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. Visitors walk a winding road to your shop, and towers (copies of your app) serve them before they get there. At first you build towers yourself. Then a flying robot (a controller) takes over: you write down what you want in a plan, press Apply, and the robot builds and rebuilds towers to match. Ten chapters, each on its own map, add one idea at a time in plain words. The real Kubernetes words appear as you earn them.
 
-One offline HTML file. No network calls, no tracking, no libraries. A round takes about five minutes, or about two in the short (booth) round.
+One offline HTML file with original toy-style 3D art (three.js, bundled in). No network calls, no tracking. Each chapter takes about 5 minutes.
 
 - `reconcile.html`: the Red Hat edition (shows the official Red Hat logo, unaltered)
 - `reconcile-open.html`: the open edition (no Red Hat logo or branding)
 
 ## What you'll learn
 
-You don't fix things by hand: you write down the desired state, and a controller keeps making the current state match it. You also learn what pods, nodes, replicas and Deployments are, which part of the plan fixes which kind of trouble, and how a bad update gets rolled back. No Kubernetes knowledge needed.
+You don't fix things by hand: you write down the desired state, and controllers keep making the real state match it. Along the way:
 
-Each level's objectives:
+1. **Green Meadow:** an app runs as copies (pods); a plan (Deployment) and a robot (controller) keep them running.
+2. **Red Canyon:** copies run on machines (nodes); copies with no room wait (Pending); a machine that goes down loses its copies until they are replaced.
+3. **Snowfield:** a new version rolls out a few copies at a time (rolling update); scaling is not an update.
+4. **Misty Swamp:** a version that can't be downloaded (ImagePullBackOff) stalls the rollout safely; you roll back.
+5. **Ember Peak:** too little memory gets a copy killed (OOMKilled) and restarted with growing waits (CrashLoopBackOff); you fix the limit in the plan.
+6. **Autumn Wood:** a running copy isn't always ready; a readiness check keeps visitors away until it is.
+7. **Sunny Harbor:** one-off work (Job) and work on a schedule (CronJob).
+8. **Crystal Caves:** one helper on every machine, even new ones (DaemonSet).
+9. **Sky Isles:** towers that keep their name and their stored gold when replaced (StatefulSet and persistent storage).
+10. **Royal Keep:** an autoscaler changes how many copies you want to match demand (HorizontalPodAutoscaler).
 
-1. **By hand**: Keep an app running by hand, and see how hard that gets. Notice what you keep doing over and over.
-2. **Meet the robot**: Write a plan and let a robot keep it true. See the difference between what you want and what’s running.
-3. **Machine down**: See what happens to copies on a machine that stops answering. Plan spare copies so losing a machine isn’t an outage.
-4. **New version**: Watch a rolling update replace copies a few at a time. Undo a bad change by changing the plan back.
-5. **Out of memory**: Read “out of memory” (OOMKilled) and “waiting to restart” (CrashLoopBackOff). Fix a crash in the plan, not on the copy.
-6. **Ready or not**: See why a running copy isn’t always ready. Keep shoppers away from copies until they can serve them.
-7. **Everything at once** (or **Second tries** in the short round): Use everything you learned. Get a second try at anything you missed.
-
-The short round plays levels 1, 2 and 5, then second tries.
+No tech knowledge needed.
 
 ## How to play
 
-- The cluster is in the middle: three machines (nodes), each with room for four copies (pods) of the shop. Each copy has a face and says how it is: ready, starting, out of memory, can't download version… Once you've earned a word, its Kubernetes name shows too (`Running`, `OOMKilled`, `ImagePullBackOff`).
-- Level 1: tap an empty slot (＋) to start a copy. Keep 3 running.
-- From level 2: the plan is on the right. **Copies**, then **Version**, **Memory per copy** and **Wait until ready** as levels unlock them. Change a value, then press **Apply**. The robot (top left) says what the plan asks for and what it's doing.
-- Levels with a guide ("Show me") wait for you to try each step before the challenge starts.
-- Keep the shop open. Each level ends with 1 to 3 stars and the words you just earned. The end screen shows what you can now do, every miss with the right move and why, one check question, and where to go next.
+- Pick a chapter. Read the card for each wave: it explains one new idea and what to do.
+- Tap a glowing stone circle to build a tower, or a dashed square to buy a machine. Once the plan arrives, change it and press **Apply**: the robot does the building. Tapping a tower by hand then only shows why that doesn't work.
+- Press **Start wave**. Visitors who reach the shop unhappy cost a heart. Lose all ten and the wave starts again, after a card that explains why.
+- Answer the question between waves to earn a **star**, gold and a **power-up**. Spend stars on **upgrades** that last all game.
+- After the boss wave, pass the chapter's **knowledge check** (every question right; misses come back) to open the next chapter.
+- **Easy** runs the whole game slower with the same rules. **Booth mode** (`reconcile.html?booth`) opens every chapter and saves nothing.
 
-| | Keyboard | Touch | Gamepad |
-|---|---|---|---|
-| Pick a setting | ↑ ↓ | tap it | d-pad ↑ ↓ |
-| Change it | ← → | − / + | d-pad ← → |
-| Apply | Enter | Apply | A |
-| Pause | P or Esc | Pause | Start |
-| Pick a copy or slot / tap it | [ ] / X (on the cluster) | tap it | LB RB / X |
-| Light or dark | L | Light/Dark | |
-| Pause motion | M | Motion | |
+## Controls
 
-`prefers-reduced-motion` is respected. `?booth=1` starts on the short round.
+| Action | Mouse / touch | Keyboard | Gamepad |
+| --- | --- | --- | --- |
+| Pick a spot on the map | Tap it | Arrows, then Enter | D-pad or stick, then A |
+| Start the wave | Start wave | Space | Start |
+| Towers I want −/+ | − / + | − / + | LB / RB |
+| Apply the plan | Apply | A | X |
+| Choose what to build | Build panel | 1, 2, 3 | |
+| Question / upgrades | Buttons | Q / U | Y (question) |
+| Power-ups | Ticker buttons | Z, X, C | |
+| Speed / pause | ×1 / II | F / P | |
+| Day or night / motion | Night / Motion | L / M | |
+| Chapters | ≡ | Esc | |
 
-## Build and test
+The game respects `prefers-reduced-motion`; M turns motion off too.
+
+## Building and testing
 
 ```bash
-node tools/build.cjs          # src/reconcile.src.html -> reconcile.html and reconcile-open.html
-node tools/build.cjs --check  # fail if the built files are out of date
-npm install && npm test       # headless Chrome (puppeteer-core only): smoke, learning and ui groups (CHROME_PATH to choose Chrome)
+npm install
+npm run build        # writes both HTML files
+npm test             # rules tests in Node: good player wins, skipping a lesson loses, questions come back
+npm run test:browser # headless Chrome: controls, why cards, knowledge check, screenshots in shots/
 ```
 
-## Accuracy
+Every fact the game states is listed with its official source in [docs/facts.md](docs/facts.md), along with what the game simplifies. The design and research notes are in [docs/design.md](docs/design.md).
 
-Every fact the game states is listed with its official source in [docs/facts.md](docs/facts.md), along with what the game simplifies. The design is in [docs/design.md](docs/design.md).
-
-## Licence
-
-Apache License 2.0 (see `LICENSE`). The Red Hat logo in `brand/` is Red Hat's trademark and appears only in the Red Hat edition.
+three.js is MIT licensed; its notice is kept in the built files.

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Reconcile · %%EDITION%%</title>
+<style>
+:root{--stone:#56524c;--stone2:#3e3b37;--stoneHi:#8a857c;--wood:#7a5232;--wood2:#57391f;--parch:#f6ead0;--parchInk:#33240f;--ink:#fff8e6;--dim:#e8dec4;--ok:#3fae5a;--bad:#d9483b;--gold:#ffc94a;--key:#e8202a;--keyink:#fff;--focus:#ffe066;--line:#221c15;--sky1:#9fdcff;--sky2:#e8f7ff}
+[data-theme=dark]{--sky1:#0d1530;--sky2:#24305a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;color:var(--ink);font:16px/1.4 "Trebuchet MS","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:linear-gradient(180deg,var(--sky1),var(--sky2))}
+button{font:inherit;font-weight:700;color:var(--ink);background:var(--stone);border:3px solid var(--line);border-radius:12px;padding:.35em .8em;cursor:pointer;min-height:44px;box-shadow:inset 0 -4px 0 var(--stone2),inset 0 2px 0 var(--stoneHi),0 3px 0 rgba(0,0,0,.35)}
+button:hover{filter:brightness(1.08)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.5;cursor:not-allowed;filter:none}
+button:focus-visible,canvas:focus-visible,[tabindex]:focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+button.key{background:var(--key);color:var(--keyink);box-shadow:inset 0 -5px 0 #8a0010,inset 0 2px 0 #ff7b7b,0 3px 0 rgba(0,0,0,.35)}
+button.go{background:#2f9a4a;box-shadow:inset 0 -5px 0 #1d6a30,inset 0 2px 0 #6fe08a,0 3px 0 rgba(0,0,0,.35)}
+button.gold{background:#c98a1a;box-shadow:inset 0 -5px 0 #7a5200,inset 0 2px 0 #ffd36a,0 3px 0 rgba(0,0,0,.35)}
+button.sel{outline:4px solid var(--focus);outline-offset:1px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#stage{position:fixed;inset:0}
+#board{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+.panel{background:var(--stone);border:3px solid var(--line);border-radius:14px;box-shadow:inset 0 -4px 0 var(--stone2),inset 0 2px 0 var(--stoneHi),0 4px 0 rgba(0,0,0,.35)}
+.parch{background:var(--parch);color:var(--parchInk);border:4px solid var(--wood2);border-radius:14px;box-shadow:0 5px 0 rgba(0,0,0,.35)}
+#hud{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:14px;padding:5px 14px;flex-wrap:wrap;max-width:calc(100% - 330px)}
+#hud .brand{display:flex;align-items:center;gap:8px;font-weight:800}
+#hud .brand small{font-weight:400;color:var(--dim)}
+.logo{height:20px;display:block}
+[data-theme=dark] .logo.std,[data-theme=light] .logo.rev{display:none!important}
+.it{display:flex;align-items:center;gap:5px;white-space:nowrap;font-weight:800;font-size:18px}
+.it svg{width:22px;height:22px;flex:none}
+#wave{font-size:15px;color:var(--dim);font-weight:700}
+#tools{position:absolute;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:320px}
+#tools button{min-width:48px;padding:0 .6em;font-size:15px}
+#palette{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;padding:8px;max-width:210px}
+#palette:empty{display:none}
+#palette h3{margin:0;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+#palette button{display:flex;align-items:center;gap:8px;text-align:left;font-size:15px;line-height:1.15}
+#palette button small{display:block;font-weight:400;font-size:12px;color:var(--dim)}
+#plan{position:absolute;right:10px;top:116px;width:290px;max-height:calc(100% - 236px);overflow:auto;padding:10px;display:none;flex-direction:column;gap:7px;background:var(--wood);box-shadow:inset 0 -5px 0 var(--wood2),0 4px 0 rgba(0,0,0,.35)}
+#plan.on{display:flex}
+#plan.min>*:not(h2):not(#apply){display:none}
+#plan.min{width:auto}
+#plan.min #apply{font-size:15px;padding:6px 12px}
+#planHead{cursor:pointer}
+#planHead::after{content:' ▾';font-size:14px}
+#plan.min #planHead::after{content:' ▸'}
+#plan h2{margin:0;font-size:19px;text-shadow:0 2px 0 var(--line)}
+#plan .sub{margin:0;font-size:13px;color:var(--dim)}
+.dial{display:grid;gap:3px;background:var(--parch);color:var(--parchInk);border:3px solid var(--wood2);border-radius:10px;padding:6px 8px}
+.dial.hint{border-color:var(--focus);box-shadow:0 0 0 3px var(--line),0 0 14px var(--focus)}
+.dial.kfocus{outline:4px solid var(--focus)}
+.dial .lab{font-size:14px;font-weight:800}
+.dial .lab small{font-weight:400;opacity:.8}
+.dial .ctl{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.dial .ctl button{width:44px;padding:0;font-size:22px;line-height:1}
+.dial .val{flex:1;text-align:center;font-size:19px;font-weight:800}
+.dial .live{font-size:12px}
+#apply{font-size:19px;min-height:52px;letter-spacing:.04em}
+#apply.dirty{animation:pulse 1s infinite}
+@keyframes pulse{50%{filter:brightness(1.35);transform:scale(1.02)}}
+#status{font-size:13px;color:var(--ink);display:flex;gap:10px;flex-wrap:wrap}
+#banner{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;width:min(700px,calc(100% - 460px));min-width:300px;padding:10px 14px}
+#banner:empty{display:none}
+#banner h2{margin:0 0 2px;font-size:21px}
+#banner .learn{margin:0 0 6px;font-weight:800;color:#7a3a00}
+#banner ol{margin:4px 0 6px;padding-left:22px}
+#banner li{margin:2px 0}
+#banner .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+#banner .preview{display:flex;gap:10px;flex-wrap:wrap;font-size:14px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:4px;background:#fff6;border:2px solid var(--wood2);border-radius:999px;padding:1px 8px;font-weight:800}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block;border:2px solid #0005}
+#ticker{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;display:none;gap:8px;align-items:center;padding:6px 10px}
+#ticker.on{display:flex}
+#ticker .msg{font-weight:800;padding:0 6px;white-space:nowrap}
+#toast{position:absolute;left:50%;top:72px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;z-index:3}
+#toast div{background:var(--parch);color:var(--parchInk);border:3px solid var(--wood2);border-radius:10px;padding:5px 12px;font-weight:800;box-shadow:0 3px 0 rgba(0,0,0,.3);animation:tin .25s}
+@keyframes tin{from{transform:translateY(-8px);opacity:0}}
+#overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,14,8,.55);padding:12px;z-index:5}
+#overlay.on{display:flex}
+#card{max-width:720px;width:100%;max-height:100%;overflow:auto;padding:18px 22px}
+#card h1{margin:0 0 6px;font-size:34px}
+#card h2{margin:10px 0 4px;font-size:21px}
+#card p{margin:6px 0}
+#card ul{margin:4px 0;padding-left:22px}
+#card li{margin:3px 0}
+#card .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#card .opts{display:grid;gap:8px;margin-top:10px}
+#card .opts button{text-align:left;background:#fff;color:var(--parchInk);box-shadow:inset 0 -4px 0 #d8c8a0,0 3px 0 rgba(0,0,0,.25);border-color:var(--wood2)}
+#card .opts button.right{background:#b8f0c4}
+#card .opts button.wrong{background:#ffc4bc}
+#card .why{background:#fff3;border:3px dashed var(--wood2);border-radius:10px;padding:8px 10px;margin-top:8px}
+#card .word{display:inline-block;background:#33240f;color:#ffe9a8;border-radius:8px;padding:2px 8px;font-weight:800}
+#card .bar{height:8px;background:#0002;border-radius:4px;overflow:hidden;margin-top:10px}
+#card .bar i{display:block;height:100%;background:var(--key);width:0}
+.chapters{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.chapters button{text-align:left;background:#fff;color:var(--parchInk);border-color:var(--wood2);box-shadow:inset 0 -4px 0 #d8c8a0,0 3px 0 rgba(0,0,0,.25);font-size:14px;line-height:1.2;min-height:64px}
+.chapters button b{display:block;font-size:15px}
+.chapters button.done{background:#d4f5dc}
+.chapters button:disabled{background:#e6e0d0}
+.ups{display:grid;gap:8px;margin-top:8px}
+.ups .u{display:flex;align-items:center;gap:10px;background:#fff;border:3px solid var(--wood2);border-radius:10px;padding:6px 10px}
+.ups .u div{flex:1}
+.ups .lv{letter-spacing:2px;color:#c98a1a;font-size:18px}
+.stars{color:#c98a1a;font-weight:800}
+#float{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#float span{position:absolute;font-weight:900;font-size:18px;text-shadow:0 2px 0 #000a;animation:up 1s forwards;color:var(--gold)}
+@keyframes up{to{transform:translateY(-40px);opacity:0}}
+#nogl{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:20px;text-align:center;background:#222;color:#fff;z-index:9}
+@media (max-width:900px){
+  #hud{max-width:calc(100% - 20px);gap:8px;font-size:14px}
+  #tools{top:auto;bottom:10px;right:10px;left:10px;max-width:none;flex-wrap:nowrap}
+  #tools button{font-size:13px;padding:0 .45em;min-width:38px;flex:1 1 auto}
+  #plan{top:96px;bottom:auto;right:10px;width:min(290px,calc(100% - 20px));max-height:34%}
+  #banner{width:calc(100% - 20px);min-width:0;bottom:124px;max-height:36%;overflow:auto}
+  #palette{bottom:64px;flex-direction:row;max-width:none}
+  #palette h3{display:none}
+  #ticker{bottom:124px;max-width:calc(100% - 20px)}
+  #ticker .msg,#ticker .nm{display:none}
+  .it{font-size:15px}
+}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="board" tabindex="0" aria-label="The island map. Use arrow keys to move between stone circles and machine sites, Enter to use one."></canvas>
+  <div id="float"></div>
+  <div id="hud" class="panel" aria-live="off">
+    <div class="brand"><!--RH--><img class="logo rev" alt="Red Hat" src="%%LOGO_REVERSE%%"><img class="logo std" alt="Red Hat" src="%%LOGO_STANDARD%%"><!--/RH--><span>Reconcile</span> <small id="chName"></small></div>
+    <div class="it" title="Hearts: unhappy visitors cost one each"><svg viewBox="0 0 24 24"><path fill="#ff5a6a" stroke="#600" stroke-width="1.5" d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z"/></svg><span id="hearts">10</span></div>
+    <div class="it" title="Gold"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffc94a" stroke="#7a5200" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="#c98a1a" stroke-width="2"/></svg><span id="gold">0</span></div>
+    <div class="it" title="Stars: earn them by answering questions, spend them on upgrades"><svg viewBox="0 0 24 24"><path fill="#ffe066" stroke="#7a5200" stroke-width="1.5" d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg><span id="stars">0</span></div>
+    <div id="wave">Wave 1/5</div>
+  </div>
+  <div id="tools">
+    <button id="bUps" class="gold" title="Spend stars on upgrades (U)">★ Upgrades</button>
+    <button id="bSpeed" title="Speed (F)">×1</button>
+    <button id="bPause" title="Pause (P)" aria-label="Pause">II</button>
+    <button id="bTheme" title="Day or night (L)">Night</button>
+    <button id="bMotion" title="Pause motion (M)">Motion on</button>
+    <button id="bMenu" title="Chapters (Esc)">☰</button>
+  </div>
+  <div id="palette" class="panel"></div>
+  <div id="plan" class="panel" aria-label="The plan"></div>
+  <div id="banner" class="parch" aria-live="polite"></div>
+  <div id="ticker" class="panel"></div>
+  <div id="toast" aria-live="polite"></div>
+</div>
+<div id="overlay" role="dialog" aria-modal="true" aria-labelledby="cardTitle"><div id="card" class="parch"></div></div>
+<div id="nogl"><div><h1>Reconcile needs 3D graphics (WebGL)</h1><p>Your browser has WebGL turned off or doesn't support it. Try another browser, or turn on hardware acceleration in your browser settings.</p></div></div>
+<script>
+window.RC_EDITION = "%%EDITION%%";
+window.RC_LOGO = '<!--RH--><img class="logo rev" alt="Red Hat" src="%%LOGO_REVERSE%%" style="height:28px"><img class="logo std" alt="Red Hat" src="%%LOGO_STANDARD%%" style="height:28px"><!--/RH-->';
+</script>
+<script>
+/*%%GAME_JS%%*/
+</script>
+</body>
+</html>

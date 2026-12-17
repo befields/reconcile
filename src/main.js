@@ -1,0 +1,539 @@
+// Reconcile: the game screen. Rules are in sim.js, the 3D world in scene.js, chapters and questions in chapters.js.
+import { createGame, CHAPTERS, QUIZ, UPGRADES, POWERS, T, KINDS, versionExists } from './sim.js';
+import { createScene } from './scene.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const STORE = 'reconcile-v3';
+// booth mode (add ?booth to the address): every chapter is open, nothing is saved, each visitor starts fresh
+const BOOTH = /[?&#]booth\b/.test(location.search + location.hash);
+const SAVE = Object.assign({ theme: 'light', motion: true, easy: false, stars: 0, ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
+const save = () => { if (BOOTH) return; try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch (e) {} };
+// Easy slows the whole game down evenly: same rules and same balance, more time to read and react
+const EASY_SPEED = 0.6;
+const reduceMotion = () => !SAVE.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// where to go deeper for each chapter (all checked in docs/facts.md)
+const K = 'https://kubernetes.io/docs/';
+const DEEPER = {
+  meadow: [['Pods', K + 'concepts/workloads/pods/'], ['Deployments', K + 'concepts/workloads/controllers/deployment/'], ['Controllers', K + 'concepts/architecture/controller/'], ['Deployments (OpenShift)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/develop-deployments_kube_deployments']],
+  canyon: [['Nodes', K + 'concepts/architecture/nodes/'], ['Pod lifecycle: Pending', K + 'concepts/workloads/pods/pod-lifecycle/'], ['Taint-based evictions', K + 'concepts/scheduling-eviction/taint-and-toleration/']],
+  snow: [['Rolling updates', K + 'concepts/workloads/controllers/deployment/'], ['Rolling strategy (OpenShift)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/develop-deployments_rolling_strategy'], ['Scaling (OpenShift)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/develop-deployments_scaling_manually']],
+  swamp: [['Rolling back a Deployment', K + 'concepts/workloads/controllers/deployment/']],
+  volcano: [['Resource management', K + 'concepts/configuration/manage-resources-containers/'], ['Assign memory resources', K + 'tasks/configure-pod-container/assign-memory-resource/'], ['Pod lifecycle: restarts', K + 'concepts/workloads/pods/pod-lifecycle/']],
+  autumn: [['Liveness, readiness and startup probes', K + 'concepts/configuration/liveness-readiness-startup-probes/']],
+  harbor: [['Jobs', K + 'concepts/workloads/controllers/job/'], ['CronJob', K + 'concepts/workloads/controllers/cron-jobs/']],
+  caves: [['DaemonSet', K + 'concepts/workloads/controllers/daemonset/']],
+  sky: [['StatefulSets', K + 'concepts/workloads/controllers/statefulset/']],
+  keep: [['Horizontal Pod Autoscaling', K + 'concepts/workloads/autoscaling/horizontal-pod-autoscale/'], ['Horizontal pod autoscalers (OpenShift)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/optimize-nodes_pods_autoscaling_about']],
+};
+const KIND_INFO = {
+  walker: ['Walker', '#5aa9ff'], runner: ['Runner (fast)', '#ffa13d'], chunky: ['Chunky (heavy order)', '#b26bff'], boss: ['Boss', '#ff5470'],
+};
+
+// ---------------------------------------------------------------- setup
+const canvas = $('#board');
+let V;
+try { V = createScene(canvas); } catch (e) { $('#nogl').style.display = 'flex'; throw e; }
+document.documentElement.dataset.theme = SAVE.theme;
+V.setNight(SAVE.theme === 'dark'); V.setMotion(!reduceMotion()); V.setTilt(!reduceMotion());
+
+let G = null, chIndex = 0, speed = 1, paused = false, modal = null, placeKind = 'copy', cursorIdx = -1, hover = null, lastEvents = [];
+let shownHandsOff = false, quizAsked = false, wrongStreak = 0;
+const toasts = [];
+
+function startChapter(i, opts = {}) {
+  chIndex = i;
+  const ch = CHAPTERS[i];
+  G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, seed: 7 });
+  V.loadChapter(ch);
+  V.setNight(SAVE.theme === 'dark');
+  const th = V.theme();
+  document.body.style.background = `linear-gradient(180deg, ${th.dark || SAVE.theme === 'dark' ? '#0d1530' : th.sky[0]}, ${th.dark || SAVE.theme === 'dark' ? '#24305a' : th.sky[1]})`;
+  placeKind = 'copy'; cursorIdx = -1; shownHandsOff = false; quizAsked = false;
+  $('#chName').textContent = `· Chapter ${ch.n}: ${ch.name}`;
+  closeModal();
+  if (!opts.quiet) chapterIntro();
+  renderAll();
+}
+
+// ---------------------------------------------------------------- loop
+let last = performance.now(), acc = 0, time = 0, loopClock = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (G) {
+    const running = !paused && !modal;
+    const events = [];
+    if (running) {
+      acc += dt * speed * (SAVE.easy ? EASY_SPEED : 1); loopClock += dt;
+      while (acc >= T.dt) { G.step(T.dt); events.push(...G.S.events); acc -= T.dt; }
+      handleEvents(events);
+    }
+    time += running ? dt : dt * 0.2;
+    V.sync(G, running ? dt * speed : 0, time, events);
+    pollPad();
+    if (running) renderLive();
+  }
+  V.render();
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- events from the game
+function handleEvents(events) {
+  for (const e of events) {
+    if (e.type === 'won') { setTimeout(() => waveWon(), 500); }
+    if (e.type === 'lost') { setTimeout(() => waveLost(), 300); }
+    if (e.type === 'break') toast('A tower broke!');
+    if (e.type === 'node-down') toast('⚡ A machine lost power!');
+    if (e.type === 'node-up') toast('The machine is back. (It comes back empty.)');
+    if (e.type === 'push') toast(`A teammate set Model to ${e.version}…`);
+    if (e.type === 'pullfail') { if (!G.S._pullToast) { G.S._pullToast = 1; toast(`New towers can't get model ${G.S.plan.ver}: it doesn't exist.`); } }
+    if (e.type === 'oom') { if (!G.S._oomToast) { G.S._oomToast = 1; toast('A tower ran out of memory serving a heavy order.'); } }
+    if (e.type === 'dropped') { if (!G.S._dropToast) { G.S._dropToast = 1; toast('A cold tower turned a visitor away!'); } }
+    if (e.type === 'autoscale') toast(`Autoscaler: Towers I want → ${e.want}`);
+    if (e.type === 'job-done') toast('Job complete: the catapult packs up.');
+    if (e.type === 'cron') {}
+    if (e.type === 'leak') floatText('−♥', null, '#ff6b6b');
+    if (e.type === 'served' && !reduceMotion()) floatGold(e);
+    if (e.type === 'hands-off') handsOff();
+    if (e.type === 'no-gold') toast('Not enough gold.');
+    if (e.type === 'power') toast(`${POWERS.find((p) => p.id === e.id).name}!`);
+  }
+  if (events.some((e) => ['build', 'ready', 'remove', 'machine', 'break', 'node-down', 'node-up', 'apply', 'autoscale', 'oom', 'pullfail', 'evict', 'daemon'].includes(e.type))) renderPlan();
+}
+function floatGold(e) {
+  const p = lastVisitorPos[e.id]; if (!p) return;
+  floatText(`+${e.reward}`, p);
+}
+const lastVisitorPos = {};
+function floatText(txt, p, color) {
+  const f = $('#float'); const s = document.createElement('span'); s.textContent = txt;
+  if (!p) { const end = G.S.paths[0].points.at(-1); p = V.toScreen(end[0], 3, end[1]); }
+  s.style.left = `${p.x}px`; s.style.top = `${p.y}px`; if (color) s.style.color = color;
+  f.appendChild(s); setTimeout(() => s.remove(), 1000);
+}
+
+function toast(msg) {
+  const box = $('#toast'); const d = document.createElement('div'); d.textContent = msg; box.appendChild(d);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => d.remove(), 3200);
+}
+
+// ---------------------------------------------------------------- HUD and panels
+function renderAll() { renderHud(); renderPlan(); renderPalette(); renderBanner(); renderLive(); }
+function renderHud() {
+  if (!G) return;
+  const S = G.S;
+  $('#hearts').textContent = S.hearts; $('#gold').textContent = S.gold; $('#stars').textContent = S.stars;
+  $('#wave').textContent = `Wave ${S.wi + 1}/${G.ch.waves.length}`;
+}
+let liveKey = '';
+function renderLive() {
+  renderHud();
+  const S = G.S;
+  for (const r of S.reqs) { const p = G.posOf(r); lastVisitorPos[r.id] = V.toScreen(p.x, 1.6, p.z); }
+  const tk = $('#ticker');
+  const on = S.phase === 'wave';
+  tk.classList.toggle('on', on);
+  if (on) {
+    const left = S.spawnList.length + S.reqs.length;
+    const key = `${left}|${JSON.stringify(S.power)}|${JSON.stringify(S.fx)}`;
+    if (key !== liveKey) {
+      liveKey = key;
+      tk.innerHTML = `<span class="msg">${esc(G.wave().title)} · ${left} visitors left</span>` + POWERS.map((p, i) => `<button data-power="${p.id}" ${S.power[p.id] > 0 && !(S.fx[p.id] > 0) ? '' : 'disabled'} title="${esc(p.desc)} (${'ZXC'[i]})">${['❄', '⚡', '✦'][i]} <span class="nm">${esc(p.name)}</span> ×${S.power[p.id]}</button>`).join('');
+    }
+  }
+  if (S.vault.want || G.has('vault')) renderPlanStatus();
+}
+
+function renderPalette() {
+  const p = $('#palette');
+  if (!G || G.S.phase === 'done') { p.innerHTML = ''; return; }
+  const items = [];
+  if (G.canHand()) items.push(['copy', '🏰', 'Tower (a copy)', `${T.costTower} gold · tap a stone circle`]);
+  if (G.has('job')) items.push(['job', '🪨', 'Job catapult', `${T.costJob} gold · 6 volleys, then done`]);
+  if (G.has('cron')) items.push(['bell', '🔔', 'CronJob bell', `${T.costBell} gold · a Job every ${T.cronEvery}s`]);
+  if (!items.length && !G.canMachine()) { p.innerHTML = ''; V.setPlacing(false); return; }
+  if (!items.some((x) => x[0] === placeKind)) placeKind = items.length ? items[0][0] : 'copy';
+  V.setPlacing(items.length > 0 && placeKind !== 'copy');
+  p.innerHTML = `<h3>Build</h3>` + items.map(([k, ic, name, sub], i) => `<button data-place="${k}" class="${placeKind === k ? 'sel' : ''}" title="Key ${i + 1}">${ic}<span>${esc(name)}<small>${esc(sub)}</small></span></button>`).join('')
+    + (G.canMachine() ? `<button disabled style="opacity:.9">🖥️<span>Machine<small>${G.machineCost()} gold · tap a dashed square</small></span></button>` : '');
+}
+
+// on phones the plan folds away during a wave; tap its title to open or fold it
+let planFold = null;
+const narrow = () => matchMedia('(max-width: 900px)').matches;
+const planMin = () => (planFold != null ? planFold : narrow() && G && G.S.phase === 'wave');
+// the plan board: only the rows this wave has taught so far
+function renderPlan() {
+  const el = $('#plan');
+  if (!G || !G.S.plan.on) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  el.classList.add('on');
+  const S = G.S, H = G.wave().hint || {};
+  const rows = [];
+  const dial = (field, lab, small, val, hint) => `<div class="dial ${hint ? 'hint' : ''}" data-field="${field}"><div class="lab">${lab} <small>${small}</small></div><div class="ctl"><button data-nudge="${field}" data-d="-1" aria-label="Less ${lab}">−</button><span class="val">${val}</span><button data-nudge="${field}" data-d="1" aria-label="More ${lab}">+</button></div></div>`;
+  const toggle = (field, lab, small, on, hint) => `<div class="dial ${hint ? 'hint' : ''}" data-field="${field}"><div class="lab">${lab} <small>${small}</small></div><div class="ctl"><button data-toggle="${field}" style="flex:1" aria-pressed="${on}">${on ? 'On ✓' : 'Off'}</button></div></div>`;
+  const learned = (id) => chIndex > 0 || S.wi > G.ch.waves.findIndex((w) => w.id === id);
+  if (!S.auto.on || !G.has('auto')) rows.push(dial('want', 'Towers I want', learned('plan') ? '(replicas)' : '', S.draft.want, H.want && S.draft.want < H.want));
+  if (G.has('version')) rows.push(dial('ver', 'Model', '(image version)', S.draft.ver, H.version && S.draft.ver !== H.version));
+  if (G.has('memory')) rows.push(dial('mem', 'Memory per tower', '(memory limit)', S.draft.mem, H.mem && S.draft.mem < H.mem));
+  if (G.has('ready')) rows.push(toggle('ready', 'Wait until ready', '(readiness probe)', S.draft.ready, H.ready && !S.draft.ready));
+  if (G.has('vault')) rows.push(dial('vault', 'Vaults I want', '(StatefulSet replicas)', S.vault.draft, H.vault && S.vault.draft < H.vault));
+  if (G.has('auto')) {
+    rows.push(toggle('autoOn', 'Autoscaler', '(HorizontalPodAutoscaler)', S.auto.draftOn, H.auto && !S.auto.draftOn));
+    if (S.auto.draftOn) { rows.push(dial('autoMin', 'Fewest towers', '(minReplicas)', S.auto.draftMin)); rows.push(dial('autoMax', 'Most towers', '(maxReplicas)', S.auto.draftMax)); }
+  }
+  const daemon = G.has('daemon') ? `<div class="dial ${H.daemon && !S.daemon.on ? 'hint' : ''}"><div class="lab">Beacon on every machine <small>(DaemonSet)</small></div><div class="ctl"><button data-daemon style="flex:1" aria-pressed="${S.daemon.on}">${S.daemon.on ? 'On ✓' : 'Off'}</button></div></div>` : '';
+  const vaultBtn = G.has('vault') ? `<button id="collect" class="gold">Collect vault gold</button>` : '';
+  el.classList.toggle('min', planMin());
+  el.innerHTML = `<h2 id="planHead" role="button" tabindex="0" aria-expanded="${!planMin()}">The plan <small style="font-size:13px;font-weight:400">${learned('plan') ? '(Deployment)' : ''}</small></h2><p class="sub">Change the plan, press Apply, and the robot makes it true.</p>${rows.join('')}<button id="apply" class="key ${G.dirty() ? 'dirty' : ''}" ${G.dirty() ? '' : ''}>Apply (A)</button>${daemon}${vaultBtn}<div id="status"></div>`;
+  renderPlanStatus();
+}
+function renderPlanStatus() {
+  const st = $('#status'); if (!st || !G) return;
+  const S = G.S, cs = G.copies();
+  const n = (s) => cs.filter((t) => t.state === s).length;
+  const bits = [`<span>Running <b>${n('up')}</b>/${S.plan.want}</span>`];
+  if (n('building')) bits.push(`<span>Building ${n('building')}</span>`);
+  if (n('warming')) bits.push(`<span>Warming ${n('warming')}</span>`);
+  if (S.pending) bits.push(`<span style="color:#ffb38a">Waiting for room ${S.pending}${chIndex > 0 || S.wi > 0 ? ' (Pending)' : ''}</span>`);
+  if (n('pullfail')) bits.push(`<span style="color:#ff9b9b">Can't get model ${n('pullfail')}</span>`);
+  if (n('oom')) bits.push(`<span style="color:#ff9b9b">Out of memory ${n('oom')}</span>`);
+  if (n('lost')) bits.push(`<span style="color:#ffb38a">On a down machine ${n('lost')}</span>`);
+  if (S.vault.want) bits.push(`<span>Vaults ${G.vaults().filter((t) => t.state === 'up').length}/${S.vault.want} · stored ${Object.values(S.vaultStore).reduce((a, b) => a + b, 0)}g</span>`);
+  const html = bits.join('');
+  if (st.innerHTML !== html) st.innerHTML = html;
+  const ap = $('#apply'); if (ap) ap.classList.toggle('dirty', G.dirty());
+}
+
+function renderBanner() {
+  const b = $('#banner');
+  if (!G || G.S.phase !== 'build' || modal) { b.innerHTML = ''; return; }
+  const w = G.wave(), S = G.S;
+  const counts = {};
+  for (const gr of w.groups) counts[gr.type] = (counts[gr.type] || 0) + gr.count;
+  const preview = Object.entries(counts).map(([k, n]) => `<span class="chip"><span class="dot" style="background:${KIND_INFO[k][1]}"></span>${n} ${esc(KIND_INFO[k][0])}</span>`).join('');
+  const extras = [];
+  if (w.breaks) extras.push(`<span class="chip">💥 ${w.breaks.length} towers will break</span>`);
+  if (w.nodeDown) extras.push('<span class="chip">⚡ a machine will go down</span>');
+  if (w.push) extras.push('<span class="chip">🧑‍💻 a teammate will change the model</span>');
+  const q = G.question();
+  const gateMsg = w.gate === 'tower' && !G.copies().length ? '<b>Build a tower first.</b>' : '';
+  b.innerHTML = `<h2>${w.boss ? '👑 ' : ''}Wave ${S.wi + 1}: ${esc(w.title)}</h2><p class="learn">You'll learn: ${esc(w.learn)}</p><ol>${w.card.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
+    <div class="preview"><b>Coming:</b> ${preview} ${extras.join(' ')}</div>
+    <div class="row">${q ? `<button id="bQuiz" class="gold" title="Q">★ Answer a question: earn a star and a power-up</button>` : ''}<button id="bStart" class="go" ${gateMsg ? 'disabled' : ''} title="Space">Start wave ▶</button> ${gateMsg}</div>`;
+}
+
+// ---------------------------------------------------------------- cards
+function openModal(html, kind, onClose) {
+  modal = { kind, onClose };
+  $('#card').innerHTML = html;
+  $('#overlay').classList.add('on');
+  renderBanner();
+  const f = $('#card').querySelector('[data-autofocus]') || $('#card').querySelector('button:not([disabled])');
+  if (f) setTimeout(() => f.focus(), 30);
+}
+function closeModal() {
+  const m = modal; modal = null;
+  $('#overlay').classList.remove('on');
+  renderAll();
+  canvas.focus({ preventScroll: true });
+  if (m && m.onClose) m.onClose();
+}
+// a "why" card: stays at least 5 seconds with the game paused
+function whyCard(title, body, btn = 'Got it', after) {
+  openModal(`<h1 id="cardTitle">${title}</h1>${body}<div class="bar"><i id="whyBar"></i></div><div class="btns"><button id="whyOk" class="key" disabled>${btn}</button></div>`, 'why', after);
+  const t0 = performance.now(); const bar = $('#whyBar'), ok = $('#whyOk'); window.RC_WHY = { opened: t0, unlocked: 0 };
+  const tick = () => { if (!modal || modal.kind !== 'why') return; const k = Math.min(1, (performance.now() - t0) / 5000); bar.style.width = `${k * 100}%`; if (k >= 1) { ok.disabled = false; ok.focus(); window.RC_WHY.unlocked = performance.now(); } else requestAnimationFrame(tick); };
+  tick();
+}
+
+function titleScreen() {
+  const mastered = new Set(SAVE.mastered);
+  const list = CHAPTERS.map((c, i) => {
+    const open = BOOTH || i === 0 || mastered.has(CHAPTERS[i - 1].id) || mastered.has(c.id);
+    return `<button data-chapter="${i}" class="${mastered.has(c.id) ? 'done' : ''}" ${open ? '' : 'disabled'}><b>${c.n}. ${esc(c.name)}</b>${esc(c.topic)}${mastered.has(c.id) ? ' ✓' : open ? '' : ' 🔒'}</button>`;
+  }).join('');
+  openModal(`${window.RC_LOGO || ''}<h1 id="cardTitle">Reconcile</h1>
+    <p><b>A tower defense game about how Kubernetes and OpenShift keep apps running.</b> No tech knowledge needed: every idea is explained in plain words first, one at a time.</p>
+    <h2>What you'll learn</h2>
+    <ul><li>Your app runs as <b>copies</b> (pods) on <b>machines</b> (nodes).</li><li>You write a <b>plan</b> (desired state) and <b>robots</b> (controllers) make it true. You don't fix things by hand.</li><li>Updates, rollbacks, memory, health checks, jobs, beacons on every machine, vaults that remember, and autoscaling.</li></ul>
+    <h2>How to play</h2>
+    <ul><li>Visitors walk the road to your shop. Towers serve them before they get there. Each one who reaches the shop unhappy costs a heart.</li><li>Between waves, read the card, build, change the plan, then press <b>Start wave</b>.</li><li>Answer questions to earn <b>stars</b> (spend them on upgrades that last all game) and <b>power-ups</b>.</li><li>At the end of each chapter there's a short knowledge check. Pass it to open the next chapter.</li></ul>
+    <p style="font-size:14px">Mouse or touch: tap stone circles, dashed squares and buttons. Keyboard: arrows + Enter on the map, Space to start, A to apply, 1–3 to choose what to build, Q question, U upgrades, Z/X/C power-ups, F speed, P pause, L day/night, M motion. Gamepad: d-pad + A, Start, bumpers change the plan, X applies.</p>
+    <h2>Chapters</h2><div class="chapters">${list}</div>
+    <div class="btns"><label style="display:flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="easy" ${SAVE.easy ? 'checked' : ''}> Easy mode: the whole game runs slower, so you have more time to think. The rules stay the same.</label>${BOOTH ? '<p style="font-size:14px"><b>Booth mode:</b> pick any chapter. Each one takes about 5 minutes.</p>' : ''}</div>`, 'title');
+}
+
+function chapterIntro() {
+  const ch = G.ch;
+  openModal(`<h1 id="cardTitle">Chapter ${ch.n}: ${esc(ch.name)}</h1><p><b>${esc(ch.topic)}</b></p><h2>What you'll learn</h2><ul>${ch.learn.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <p>${ch.waves.length} waves. The last one is a boss wave that tests everything in this chapter. Then a short knowledge check opens Chapter ${ch.n + 1 <= 10 ? ch.n + 1 : '—'}.</p>
+    <div class="btns"><button class="key" data-close data-autofocus>Let's go</button></div>`, 'intro');
+}
+
+function waveWon() {
+  if (!G || G.S.phase !== 'won' || G.S._card === 'won' + G.S.wi) return;
+  if (modal) { setTimeout(waveWon, 400); return; }
+  const S = G.S, w = G.wave(), r = S.results[S.wi];
+  S._card = 'won' + S.wi;
+  const [plain, real, expl] = w.word;
+  const last = S.wi >= G.ch.waves.length - 1;
+  openModal(`<h1 id="cardTitle">Wave ${S.wi + 1} cleared! ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</h1>
+    <p>You just used: <b>${esc(plain)}</b>. Kubernetes calls it <span class="word">${esc(real)}</span>.</p><p>${esc(expl)}</p>
+    ${r.leaks ? `<p>${r.leaks} visitor${r.leaks > 1 ? 's' : ''} left unhappy.</p>` : '<p>Every visitor was served. Perfect!</p>'}
+    <div class="btns"><button class="key" id="bNext" data-autofocus>${last ? 'Knowledge check →' : 'Next wave →'}</button></div>`, 'won');
+}
+function waveLost() {
+  if (!G || G.S.phase !== 'lost' || G.S._card === 'lost' + G.S.t) return;
+  if (modal) { setTimeout(waveLost, 400); return; }
+  const w = G.wave();
+  G.S._card = 'lost' + G.S.t;
+  whyCard(`Wave ${G.S.wi + 1} lost`, `<p>Too many visitors left unhappy.</p><div class="why"><b>Why:</b> ${esc(w.why)}</div><p>The wave starts again from where it began, so you can try it with what you just learned.</p>`, 'Try again', () => { G.next(); renderAll(); });
+}
+function handsOff() {
+  if (shownHandsOff) { toast('Hands off! Change the plan instead.'); return; }
+  shownHandsOff = true;
+  whyCard('Hands off the towers!', `<p>The robot looks after the towers now. Building or fixing one by hand would just fight the robot.</p><div class="why"><b>Do this instead:</b> change the plan (Towers I want, Model…) and press <b>Apply</b>. The robot makes reality match. In Kubernetes you change the Deployment, not the pods.</div>`);
+  G.S.misses.push({ kind: 'hands', q: 'Fixing a tower by hand while the robot runs the plan', right: 'Change the plan and Apply', why: 'Controllers own the pods. You change the desired state; they do the work.' });
+}
+
+function quizCard(qd, onDone, mode = 'wave') {
+  const order = qd.opts.map((o, i) => i);
+  openModal(`<h1 id="cardTitle">${mode === 'check' ? 'Knowledge check' : 'Question for a star ★'}</h1>${mode === 'check' ? `<p style="font-size:14px">${qd.progress}</p>` : ''}<p style="font-size:20px"><b>${esc(qd.q)}</b></p>
+    <div class="opts">${order.map((i) => `<button data-ans="${i}">${'ABC'[i]}. ${esc(qd.opts[i])}</button>`).join('')}</div>`, 'quiz');
+  modal.quiz = { qd, onDone, mode };
+}
+function answerQuiz(i) {
+  const { qd, onDone, mode } = modal.quiz;
+  const right = i === qd.a;
+  $('#card').querySelectorAll('[data-ans]').forEach((b) => { b.disabled = true; const k = +b.dataset.ans; if (k === qd.a) b.classList.add('right'); else if (k === i) b.classList.add('wrong'); });
+  if (mode === 'wave') {
+    const res = G.answer(qd.id, i);
+    renderHud();
+    if (res.right) {
+      wrongStreak = 0;
+      const p = POWERS[(G.S.powerTurn - 1) % POWERS.length];
+      setTimeout(() => openModal(`<h1 id="cardTitle">Right! ★</h1><p>${esc(qd.why)}</p><p>You earned <b>1 star</b>, <b>20 gold</b> and a power-up: <b>${esc(p.name)}</b> (${esc(p.desc)})</p><div class="btns"><button class="key" data-close data-autofocus>Nice</button><button class="gold" id="bUps2">Spend stars</button></div>`, 'right', onDone), 600);
+    } else {
+      setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>This question will come back later in the chapter.</p>`, 'Got it', onDone), 600);
+    }
+  } else {
+    setTimeout(() => onDone(right), 500);
+  }
+}
+
+// the knowledge check at the end of a chapter: every question must be answered right; misses are explained and asked again
+function knowledgeCheck() {
+  const list = G.checkList();
+  const queue = list.slice();
+  let rightCount = 0;
+  const firstTry = new Set(list.map((q) => q.id));
+  const next = () => {
+    if (!queue.length) { chapterEnd(firstTry); return; }
+    const qd = queue.shift();
+    quizCard({ ...qd, progress: `${rightCount} of ${list.length} right · get them all right to open the next chapter` }, (right) => {
+      if (right) { rightCount++; openModal(`<h1 id="cardTitle">Right!</h1><p>${esc(qd.why)}</p><div class="btns"><button class="key" data-close data-autofocus>Next</button></div>`, 'right', next); }
+      else {
+        firstTry.delete(qd.id);
+        G.S.misses.push({ kind: 'check', id: qd.id, q: qd.q, right: qd.opts[qd.a], why: qd.why });
+        queue.push(qd);
+        whyCard('Not yet', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>You'll get this question again at the end of the check.</p>`, 'OK', next);
+      }
+    }, 'check');
+  };
+  openModal(`<h1 id="cardTitle">Knowledge check</h1><p>Before Chapter ${G.ch.n + 1 <= 10 ? G.ch.n + 1 : 'the end'}, let's make sure the ideas stuck. ${list.length} questions. Miss one, and you'll see why and get it again.</p><div class="btns"><button class="key" id="bCheck" data-autofocus>Start</button></div>`, 'checkIntro');
+  modal.start = next;
+}
+
+function chapterEnd(firstTry) {
+  const ch = G.ch, S = G.S;
+  if (!SAVE.mastered.includes(ch.id)) SAVE.mastered.push(ch.id);
+  const total = S.results.reduce((a, r) => a + (r ? r.stars : 0), 0);
+  SAVE.best[ch.id] = Math.max(SAVE.best[ch.id] || 0, total);
+  SAVE.stars = S.stars; SAVE.ups = S.ups; SAVE.power = S.power;
+  save();
+  const misses = S.misses.filter((m, i, a) => a.findIndex((x) => (x.id || x.wave || x.q) === (m.id || m.wave || m.q)) === i);
+  const nextCh = CHAPTERS[chIndex + 1];
+  openModal(`<h1 id="cardTitle">Chapter ${ch.n} mastered! ${'★'.repeat(Math.round(total / ch.waves.length))}</h1>
+    <h2>You can now…</h2><ul>${ch.learn.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    ${misses.length ? `<h2>What you missed, and the right answer</h2><ul>${misses.map((m) => m.kind === 'wave' ? `<li><b>Wave "${esc(m.title)}"</b>: ${esc(m.why)}</li>` : `<li><b>${esc(m.q)}</b> → ${esc(m.right)}. ${esc(m.why)}</li>`).join('')}</ul>` : '<p>No misses this chapter. 🎉</p>'}
+    <h2>Go deeper</h2><ul>${(DEEPER[ch.id] || []).map(([t, u]) => `<li><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></li>`).join('')}</ul>
+    <p>Stars to spend: <span class="stars">★ ${S.stars}</span></p>
+    <div class="btns">${nextCh ? `<button class="key" id="bNextCh" data-autofocus>Next: Chapter ${nextCh.n}, ${esc(nextCh.name)} (${esc(nextCh.topic)}) →</button>` : '<p><b>You finished every chapter. You know how Kubernetes keeps apps running!</b></p>'}<button class="gold" id="bUps2">★ Upgrades</button><button id="bMenu2">Chapters</button><button id="bReplay">Play again</button></div>`, 'end');
+}
+
+function upgradesCard(back) {
+  const S = G.S;
+  openModal(`<h1 id="cardTitle">Upgrades <span class="stars">★ ${S.stars}</span></h1><p>Stars come from right answers. Upgrades last for the whole game. (Upgrades are a game reward, not a Kubernetes feature.)</p>
+    <div class="ups">${UPGRADES.map((u) => { const lv = S.ups[u.id] || 0; const cost = G.upgradeCost(u.id); return `<div class="u"><div><b>${esc(u.name)}</b><br><small>${esc(u.desc)}</small></div><span class="lv">${'●'.repeat(lv)}${'○'.repeat(u.max - lv)}</span><button class="gold" data-up="${u.id}" ${lv >= u.max || S.stars < cost ? 'disabled' : ''}>${lv >= u.max ? 'Max' : `★ ${cost}`}</button></div>`; }).join('')}</div>
+    <h2>Power-ups</h2><p>Each right answer also gives a one-shot power-up to use during a wave: ${POWERS.map((p) => `<b>${esc(p.name)}</b> ×${S.power[p.id]} (${esc(p.desc)})`).join(', ')}.</p>
+    <div class="btns"><button class="key" data-close data-autofocus>Done</button></div>`, 'ups', back);
+}
+
+// ---------------------------------------------------------------- input
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('button,[data-chapter],input');
+  if (e.target.closest('#planHead')) { planFold = !planMin(); renderPlan(); return; }
+  if (!t) return;
+  if (t.id === 'easy') { SAVE.easy = t.checked; save(); return; }
+  if (t.dataset.chapter != null) { startChapter(+t.dataset.chapter); return; }
+  if (t.dataset.close != null) { closeModal(); return; }
+  if (t.dataset.ans != null && modal && modal.quiz) { answerQuiz(+t.dataset.ans); return; }
+  if (t.dataset.up) { G.buyUpgrade(t.dataset.up); SAVE.stars = G.S.stars; SAVE.ups = G.S.ups; save(); const back = modal.onClose; modal = null; upgradesCard(back); renderHud(); return; }
+  if (t.dataset.place) { placeKind = t.dataset.place; renderPalette(); return; }
+  if (t.dataset.power) { G.usePower(t.dataset.power); liveKey = ''; return; }
+  if (t.dataset.nudge) { G.nudge(t.dataset.nudge, +t.dataset.d); renderPlan(); return; }
+  if (t.dataset.toggle) { G.nudge(t.dataset.toggle, 0); renderPlan(); return; }
+  if (t.dataset.daemon != null) { G.setDaemon(!G.S.daemon.on); renderPlan(); return; }
+  switch (t.id) {
+    case 'whyOk': closeModal(); break;
+    case 'apply': doApply(); break;
+    case 'collect': { const n = G.collectVaults(); toast(n ? `Collected ${n} gold from the vaults.` : 'The vaults are empty.'); renderHud(); renderPlan(); break; }
+    case 'bStart': doStart(); break;
+    case 'bQuiz': askQuestion(); break;
+    case 'bNext': planFold = null; closeModal(); if (G.S.wi >= G.ch.waves.length - 1) knowledgeCheck(); else { G.next(); renderAll(); } break;
+    case 'bCheck': modal.start(); break;
+    case 'bNextCh': startChapter(chIndex + 1); break;
+    case 'bReplay': startChapter(chIndex); break;
+    case 'bMenu': case 'bMenu2': titleScreen(); break;
+    case 'bUps': case 'bUps2': if (G) upgradesCard(modal && modal.kind === 'end' ? () => chapterEnd() : undefined); break;
+    case 'bSpeed': speed = speed === 1 ? 2 : 1; t.textContent = `×${speed}`; break;
+    case 'bPause': paused = !paused; t.textContent = paused ? '▶' : 'II'; t.setAttribute('aria-label', paused ? 'Resume' : 'Pause'); break;
+    case 'bTheme': toggleTheme(); break;
+    case 'bMotion': toggleMotion(); break;
+    default:
+  }
+});
+function doApply() {
+  if (!G.S.plan.on) return;
+  const r = G.apply();
+  if (r.ok) toast(r.rollout ? 'Applied: the robot swaps the towers over, a few at a time.' : `Applied: the robot aims for ${G.S.plan.want} towers.`);
+  renderPlan();
+}
+function doStart() {
+  if (!G || G.S.phase !== 'build' || modal) return;
+  if (G.dirty()) toast('You changed the plan but did not press Apply.');
+  const r = G.start();
+  planFold = null;
+  if (!r.ok && r.reason === 'need-tower') { toast('Build a tower first: tap a glowing stone circle.'); return; }
+  renderAll();
+}
+function askQuestion() {
+  const q = G.question(); if (!q) return;
+  quizCard(q, () => { renderAll(); });
+}
+function toggleTheme() {
+  SAVE.theme = SAVE.theme === 'dark' ? 'light' : 'dark'; save();
+  document.documentElement.dataset.theme = SAVE.theme; V.setNight(SAVE.theme === 'dark');
+  $('#bTheme').textContent = SAVE.theme === 'dark' ? 'Day' : 'Night';
+  if (G) { const th = V.theme(); const dark = th.dark || SAVE.theme === 'dark'; document.body.style.background = `linear-gradient(180deg, ${dark ? '#0d1530' : th.sky[0]}, ${dark ? '#24305a' : th.sky[1]})`; }
+}
+function toggleMotion() {
+  SAVE.motion = !SAVE.motion; save();
+  V.setMotion(!reduceMotion()); V.setTilt(!reduceMotion());
+  $('#bMotion').textContent = SAVE.motion ? 'Motion on' : 'Motion off';
+}
+
+// tapping the map
+function targets() {
+  if (!G) return [];
+  const list = [];
+  for (const m of G.S.machines) for (const s of m.spots) list.push({ kind: 'spot', id: s.id, x: s.x, z: s.z });
+  if (G.canMachine()) for (const s of G.ch.sites) if (!G.S.machines.some((m) => m.id === s.id)) list.push({ kind: 'site', id: s.id, x: s.x, z: s.z });
+  return list;
+}
+function useTarget(tg) {
+  if (!tg || !G || modal) return;
+  if (tg.kind === 'site') { const r = G.buyMachine(tg.id); if (r.ok) toast('New machine! More room for towers.'); renderAll(); return; }
+  if (tg.kind === 'spot') {
+    const tower = G.towerOn(tg.id);
+    if (!G.canHand() && (placeKind === 'job' || placeKind === 'bell') && !tower) { G.tapSpot(tg.id, placeKind); renderAll(); return; }
+    G.tapSpot(tg.id, G.canHand() ? 'copy' : placeKind);
+    renderAll();
+  }
+}
+canvas.addEventListener('pointermove', (e) => { if (!G) return; hover = V.pick(e.clientX, e.clientY); V.showCursor(hover, G, rangeForPlace()); canvas.style.cursor = hover ? 'pointer' : 'default'; });
+canvas.addEventListener('pointerleave', () => { hover = null; if (G) V.showCursor(null, G); });
+canvas.addEventListener('click', (e) => { const tg = V.pick(e.clientX, e.clientY); if (tg) useTarget(tg); });
+function rangeForPlace() { return placeKind === 'job' || placeKind === 'bell' ? T.jobRange : T.range + 0.6 * (G ? G.S.ups.range : 0); }
+
+// arrows move on the screen; turn them into map directions (the camera turns on portrait screens)
+const screenDir = ([sx, sy]) => (V.rotated() ? [sy, -sx] : [sx, sy]);
+function moveCursor(dx, dz) {
+  const list = targets(); if (!list.length) return;
+  if (cursorIdx < 0 || cursorIdx >= list.length) { cursorIdx = 0; }
+  else {
+    const c = list[cursorIdx]; let best = -1, bd = 1e9;
+    list.forEach((t, i) => { if (i === cursorIdx) return; const ddx = t.x - c.x, ddz = t.z - c.z; const along = ddx * dx + ddz * dz; if (along <= 0.5) return; const d = along + Math.abs(ddx * dz - ddz * dx) * 2; if (d < bd) { bd = d; best = i; } });
+    if (best >= 0) cursorIdx = best;
+  }
+  V.showCursor(list[cursorIdx], G, rangeForPlace());
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (modal) {
+    if (modal.quiz && ['1', '2', '3', 'a', 'b', 'c'].includes(k.toLowerCase())) { const i = { 1: 0, 2: 1, 3: 2, a: 0, b: 1, c: 2 }[k.toLowerCase()]; const btn = $(`#card [data-ans="${i}"]`); if (btn && !btn.disabled) answerQuiz(i); e.preventDefault(); return; }
+    if (k === 'Escape' && ['intro', 'right', 'ups'].includes(modal.kind)) { closeModal(); e.preventDefault(); }
+    if (k === 'l' || k === 'L') toggleTheme();
+    if (k === 'm' || k === 'M') toggleMotion();
+    return;
+  }
+  if (e.target.closest && e.target.closest('input')) return;
+  const map = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (map[k] && document.activeElement === canvas) { moveCursor(...screenDir(map[k])); e.preventDefault(); return; }
+  if (k === 'Enter' && document.activeElement === canvas) { const list = targets(); if (cursorIdx >= 0) useTarget(list[cursorIdx]); e.preventDefault(); return; }
+  if (k === ' ') { if (G && G.S.phase === 'build') { doStart(); e.preventDefault(); } return; }
+  const lk = k.toLowerCase();
+  if (lk === 'a') doApply();
+  else if (k === '+' || k === '=') { G.nudge('want', 1); renderPlan(); }
+  else if (k === '-' || k === '_') { G.nudge('want', -1); renderPlan(); }
+  else if (lk === 'q') askQuestion();
+  else if (lk === 'u') upgradesCard();
+  else if (lk === 'f') $('#bSpeed').click();
+  else if (lk === 'p') $('#bPause').click();
+  else if (lk === 'l') toggleTheme();
+  else if (lk === 'm') toggleMotion();
+  else if (k === 'Escape') titleScreen();
+  else if (['1', '2', '3'].includes(k)) { const b = document.querySelectorAll('#palette [data-place]')[+k - 1]; if (b) b.click(); }
+  else if (['z', 'x', 'c'].includes(lk)) { G.usePower(POWERS['zxc'.indexOf(lk)].id); liveKey = ''; }
+});
+
+// gamepad
+let padPrev = {};
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; const gp = [...pads].find((p) => p);
+  if (!gp) return;
+  const b = (i) => gp.buttons[i] && gp.buttons[i].pressed;
+  const press = (i) => { const now = b(i), was = padPrev[i]; padPrev[i] = now; return now && !was; };
+  const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+  const dir = press(14) || (ax < -0.6 && !padPrev.l && (padPrev.l = 1)) ? [-1, 0] : press(15) || (ax > 0.6 && !padPrev.r && (padPrev.r = 1)) ? [1, 0] : press(12) || (ay < -0.6 && !padPrev.u && (padPrev.u = 1)) ? [0, -1] : press(13) || (ay > 0.6 && !padPrev.d && (padPrev.d = 1)) ? [0, 1] : null;
+  if (Math.abs(ax) < 0.3) { padPrev.l = 0; padPrev.r = 0; } if (Math.abs(ay) < 0.3) { padPrev.u = 0; padPrev.d = 0; }
+  if (modal) {
+    if (press(0)) { const f = document.activeElement && document.activeElement.closest('#card button') ? document.activeElement : $('#card button:not([disabled])'); if (f) f.click(); }
+    if (dir) { const bs = [...document.querySelectorAll('#card button:not([disabled])')]; const i = bs.indexOf(document.activeElement); const n = bs[(i + (dir[0] + dir[1] > 0 ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); }
+    return;
+  }
+  if (dir) moveCursor(...screenDir(dir));
+  if (press(0)) { const list = targets(); if (cursorIdx >= 0) useTarget(list[cursorIdx]); }
+  if (press(9)) doStart();
+  if (press(4)) { G.nudge('want', -1); renderPlan(); }
+  if (press(5)) { G.nudge('want', 1); renderPlan(); }
+  if (press(2)) doApply();
+  if (press(3)) askQuestion();
+}
+
+// for tests
+window.RC = {
+  get G() { return G; }, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
+  modal: () => modal && modal.kind, clock: () => loopClock, closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
+  step: (sec) => { const n = Math.round(sec / T.dt); const ev = []; for (let i = 0; i < n; i++) { G.step(T.dt); ev.push(...G.S.events); } handleEvents(ev); renderAll(); return ev; },
+};
+
+$('#bTheme').textContent = SAVE.theme === 'dark' ? 'Day' : 'Night';
+$('#bMotion').textContent = SAVE.motion ? 'Motion on' : 'Motion off';
+startChapter(0, { quiet: true });
+titleScreen();
+requestAnimationFrame(frame);
