@@ -1,6 +1,6 @@
 # Reconcile: design (draft for review, 2026-12-16)
 
-**Genre:** hands-off defense, real time. **Round:** about 2 minutes: 6 short waves and a boss wave. **Status:** design only, nothing built yet.
+**Genre:** hands-off defense, real time. **Round:** about 2 minutes: 6 short waves and a boss wave. **Status:** look chosen (C, mimic board); nothing built yet.
 
 **Its one job (for the arcade table):** after playing you can say why you change the desired state instead of fixing pods by hand, and which field in a Deployment fixes which kind of trouble.
 
@@ -57,7 +57,11 @@ The card looks like a short Deployment manifest. Nothing on it is highlighted wh
 10. **Misses come back:** a wave you lost returns in the boss wave.
 11. **Short loop:** a round is about 2 minutes; the end card names the next step.
 
-## Look: three options (all flat, 2D, no glow, no 3D)
+## Look: C, the control-room mimic board (chosen 2026-12-16)
+
+The other two options are kept below for the record.
+
+### Options offered (all flat, 2D, no glow, no 3D)
 
 - **A. Blueprint.** Deep blue drafting paper with a fine grid, white line art, dimension lines and callouts on the plan card ("replicas: 3 ← desired"). Pods are small outlined squares that fill in when ready. Light mode is a white print with blue ink. Calm and technical.
 - **B. Graph-paper notebook.** Off-white squared paper, dark ink strokes, one red marker colour for trouble, the plan card as a sticky index card. Dark mode is a slate notebook with chalk-white ink. Friendly, hand-drawn feel (drawn in code, system fonts).
@@ -74,7 +78,7 @@ All three: meaning never depends on colour alone (every lamp/pod has a status wo
 
 ## Tech
 
-One offline HTML file, plain HTML/CSS/JS. The cluster is a 2D `<canvas>` (or SVG if the look picked is mostly line art); the plan card is ordinary HTML form controls. A small deterministic simulation (seeded) drives pods, traffic and controllers, so tests can replay a round. No libraries, no network, no fonts from a server; the Red Hat edition inlines official Red Hat fonts and logo, the open edition shows no Red Hat marks. Tests run headless only through the shared remote runner.
+One offline HTML file, plain HTML/CSS/JS. The cluster is a 2D `<canvas>` drawn as the mimic board; the plan card is ordinary HTML form controls. A small deterministic simulation (seeded) drives pods, traffic and controllers, so tests can replay a round. No libraries, no network, no fonts from a server; the Red Hat edition inlines official Red Hat fonts and logo, the open edition shows no Red Hat marks. Tests run headless only through the shared remote runner.
 
 ## Simplifications (will be listed in facts.md)
 
