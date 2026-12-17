@@ -25,10 +25,13 @@ All checked on 2026-12-16. The Kubernetes pages were read from their source in t
 
 ## Simplifications
 
+- **Plain words first.** Until a level teaches the real word, the game says *copy* for a pod, *machine* for a node, *plan* for the Deployment, *robot* for the Deployment and ReplicaSet controllers working together, and plain statuses ("out of memory", "can't download version"). Each level's end card then gives the Kubernetes word, and labels show it from then on.
+- **Level 1 has no controller at all.** Nothing replaces a stopped copy until you start one; this is a made-up "no automation" world to show what controllers do for you, not a real cluster mode.
+- **Shoppers come in lanes.** Each ready copy serves one lane of shoppers. Real traffic is spread across ready endpoints by the Service.
 - **Time is compressed.** Pods on a lost node are evicted after 4 seconds (real default: 5 minutes). The crash back-off starts at 2 seconds and stops growing at 16 (real: 10 seconds, capped at 5 minutes). Starting a container takes 1 second.
 - **One Deployment, one Service, three nodes of four pods each.** The game places pods itself, on the node with the fewest pods; how the scheduler really chooses (requests, taints, affinity) is the Scheduler game's job.
 - **Traffic and memory are simple numbers.** Each ready pod serves one unit of traffic; a pod still loading its catalog serves none of the requests sent to it. Memory need is the same for every pod.
 - **The image `shop:1.5.1` and `shop:16` don't exist in the game's registry**, so pulling them fails. The real reason a pull fails can also be a private registry or a typo in the registry name.
-- **Nodes come back** a few seconds after they go down, so the next wave starts with three nodes. The game doesn't model how a real node is repaired or replaced.
+- **Nodes come back** a few seconds after they go down, so the next level starts with three nodes. The game doesn't model how a real node is repaired or replaced.
 - **No autoscaler yet.** The horizontal pod autoscaler is a planned later wave ([Understanding horizontal pod autoscalers (OpenShift 5.0)](https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/optimize-nodes_pods_autoscaling_about) and [Kubernetes HPA](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/) were checked for it).
 - The shop, its versions and the teammates are made up.

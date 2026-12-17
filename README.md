@@ -1,32 +1,35 @@
 # Reconcile
 
-A hands-off defense game about desired state, the core idea behind Kubernetes and OpenShift. Trouble hits the cluster: someone deletes pods, traffic spikes, a node dies, a bad release goes out, pods run out of memory. You can't touch the pods. You can only change the plan (a Deployment) and press Apply, then watch the controllers make the cluster match it.
+A game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. First you keep a little online shop running by hand, starting copies as they stop and machines fail. It gets hectic. Then a robot (a controller) takes over: you only write down what you want in a plan and press Apply, and the robot keeps making it true. Each level shows one new idea in plain English, lets you try it, then challenges you. The real Kubernetes words appear as you earn them.
 
-One offline HTML file. No network calls, no tracking, no libraries. A round takes about two minutes, or about one in the short (booth) round.
+One offline HTML file. No network calls, no tracking, no libraries. A round takes about five minutes, or about two in the short (booth) round.
 
 - `reconcile.html`: the Red Hat edition (shows the official Red Hat logo, unaltered)
 - `reconcile-open.html`: the open edition (no Red Hat logo or branding)
 
 ## What you'll learn
 
-You never fix pods by hand: you change the plan (the desired state), and controllers make the cluster match it. You also learn which part of a Deployment fixes which kind of trouble, and how a bad update gets rolled back.
+You don't fix things by hand: you write down the desired state, and a controller keeps making the current state match it. You also learn what pods, nodes, replicas and Deployments are, which part of the plan fixes which kind of trouble, and how a bad update gets rolled back. No Kubernetes knowledge needed.
 
-Each wave's objectives:
+Each level's objectives:
 
-1. **A pod goes missing**: See what a ReplicaSet does when a pod disappears. Find out why one replica is a risky plan.
-2. **Rush hour**: Handle more traffic by changing the plan. Watch desired and current state differ while new pods start.
-3. **Node down**: See what happens to pods on a node that stops responding. Plan spare replicas so losing a node isn’t an outage.
-4. **Release day**: Watch a rolling update replace pods a few at a time. Undo a bad change by changing the plan back.
-5. **Big orders**: Read OOMKilled and CrashLoopBackOff. Fix a crash loop in the plan, not on the pod.
-6. **Cold starts**: See why a running pod isn’t always ready. Keep traffic away from pods until they can serve it.
-7. **Everything at once** (or **Second tries** in the short round): Use everything from this round. Get a second try at anything you missed.
+1. **By hand**: Keep an app running by hand, and see how hard that gets. Notice what you keep doing over and over.
+2. **Meet the robot**: Write a plan and let a robot keep it true. See the difference between what you want and what’s running.
+3. **Machine down**: See what happens to copies on a machine that stops answering. Plan spare copies so losing a machine isn’t an outage.
+4. **New version**: Watch a rolling update replace copies a few at a time. Undo a bad change by changing the plan back.
+5. **Out of memory**: Read “out of memory” (OOMKilled) and “waiting to restart” (CrashLoopBackOff). Fix a crash in the plan, not on the copy.
+6. **Ready or not**: See why a running copy isn’t always ready. Keep shoppers away from copies until they can serve them.
+7. **Everything at once** (or **Second tries** in the short round): Use everything you learned. Get a second try at anything you missed.
+
+The short round plays levels 1, 2 and 5, then second tries.
 
 ## How to play
 
-- The cluster is on the left: three nodes, the shop's pods as lamps, each with its real status (`Running 1/1`, `OOMKilled`, `ImagePullBackOff`…).
-- The plan is on the right: `replicas`, then `image`, `memory limit` and `readiness probe` as the waves unlock them. Change a value, then press **Apply**.
-- Tapping a pod doesn't fix it. Try it once to see why.
-- Keep the shop serving. The end screen shows what you can now do, every miss with the right move and why, one check question, and where to go next.
+- The cluster is in the middle: three machines (nodes), each with room for four copies (pods) of the shop. Each copy has a face and says how it is: ready, starting, out of memory, can't download version… Once you've earned a word, its Kubernetes name shows too (`Running`, `OOMKilled`, `ImagePullBackOff`).
+- Level 1: tap an empty slot (＋) to start a copy. Keep 3 running.
+- From level 2: the plan is on the right. **Copies**, then **Version**, **Memory per copy** and **Wait until ready** as levels unlock them. Change a value, then press **Apply**. The robot (top left) says what the plan asks for and what it's doing.
+- Levels with a guide ("Show me") wait for you to try each step before the challenge starts.
+- Keep the shop open. Each level ends with 1 to 3 stars and the words you just earned. The end screen shows what you can now do, every miss with the right move and why, one check question, and where to go next.
 
 | | Keyboard | Touch | Gamepad |
 |---|---|---|---|
@@ -34,7 +37,7 @@ Each wave's objectives:
 | Change it | ← → | − / + | d-pad ← → |
 | Apply | Enter | Apply | A |
 | Pause | P or Esc | Pause | Start |
-| Pick a pod / try to fix it by hand | [ ] / X (on the cluster) | tap the pod | LB RB / X |
+| Pick a copy or slot / tap it | [ ] / X (on the cluster) | tap it | LB RB / X |
 | Light or dark | L | Light/Dark | |
 | Pause motion | M | Motion | |
 

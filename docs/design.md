@@ -1,6 +1,6 @@
 # Reconcile: design (draft for review, 2026-12-16)
 
-**Genre:** hands-off defense, real time. **Round:** about 2 minutes: 6 short waves and a boss wave. **Status:** built (v0.1, branch `build`). Changes from this draft while building: the autoscaler is left for a later wave; the score is served % minus pod taps, with the best score kept (no top-10 table); the boss wave is called "Second tries" in the short round and is skipped there when nothing was missed.
+**Genre:** hands-off defense, real time. **Round:** about 2 minutes: 6 short waves and a boss wave. **Status:** v0.2 built (see "v0.2 redesign for complete beginners" at the end, which replaces the wave plan below; branch `build`). v0.1 notes: Changes from this draft while building: the autoscaler is left for a later wave; the score is served % minus pod taps, with the best score kept (no top-10 table); the boss wave is called "Second tries" in the short round and is skipped there when nothing was missed.
 
 **Its one job (for the arcade table):** after playing you can say why you change the desired state instead of fixing pods by hand, and which field in a Deployment fixes which kind of trouble.
 
@@ -103,3 +103,28 @@ One offline HTML file, plain HTML/CSS/JS. The cluster is a 2D `<canvas>` drawn a
 | An HPA scales a Deployment to match demand; utilization is measured against requests, and with no request set it takes no action; default sync 15 s | [Kubernetes: Horizontal Pod Autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/) |
 
 Still to check before build: the OpenShift 5.0 rolling-strategy page (it was down for maintenance when checked) and an OpenShift page for health checks and the autoscaler.
+
+---
+
+# v0.2 redesign for complete beginners (2026-12-16)
+
+Benny played v0.1: not fun, and it assumes you already know Kubernetes. v0.2 is for someone brand new to Kubernetes and OpenShift. It teaches by letting you do the job badly by hand first, then handing it to a controller.
+
+**Arc (about 4–5 minutes; short round about 2½):**
+
+| Level | Show (one picture, one or two sentences) | Try (guided) | Challenge (no hints about which setting) | Words you earn |
+|---|---|---|---|---|
+| 1. By hand | Your app runs as copies on machines. Imagine no automation: keep 3 running yourself | Tap the empty slot to start a copy | Copies stop faster and faster, then a machine goes down | (none yet) |
+| 2. Meet the robot | Tell the robot what you want and it keeps it that way | Set copies to 3, press Apply, watch the robot start them | The same chaos, handled by the robot; then a rush of shoppers | pod, node, replicas, Deployment, desired state, controller |
+| 3. Machine down | A machine stops answering; the robot waits, then replaces its copies elsewhere | Watch it happen | Another machine fails while shoppers need 4 lanes | NotReady, Unknown, eviction |
+| 4. New version | Change the version in the plan; the robot swaps copies a few at a time | Ship shop:1.5 and watch the swap | A teammate changes the plan to a version that doesn't exist | image, rolling update, rollback, ImagePullBackOff |
+| 5. Out of memory | Each copy gets a memory limit; go over it and it's stopped and restarted, slower each time | (the challenge is the try) | Bigger orders: copies keep crashing | limits.memory, OOMKilled, CrashLoopBackOff |
+| 6. Ready or not | A started copy may still be loading; a ready check keeps shoppers away until it's done | (the challenge is the try) | Slow-starting copies and copies coming and going | readinessProbe |
+| 7. Everything at once | | | Mixed trouble, plus a second try at every miss | |
+
+**What changes from v0.1:**
+- Plain English first: "Copies", "Version", "Memory per copy", "Wait until ready". Each label gains its Kubernetes name after its level ("Copies (replicas)"), and pod statuses read "out of memory" until you've learned "OOMKilled".
+- A robot (the controller) sits on the board and says what it's doing: "Plan: 3 · Ready: 2 · starting 1". This makes the control loop visible.
+- Copies are round tokens with faces (ready, loading, crashed, lost), plus the status word, so meaning never relies on colour.
+- Level 1 is a tapping arcade with escalating chaos. It can't be lost, and it ends with the point: that was a lot of work for 3 copies.
+- 1–3 stars per level. Misses still come back in the last level, and the end card still teaches.
