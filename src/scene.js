@@ -836,6 +836,11 @@ export function createScene(canvas) {
         if (t.name) setLabel(v.group, 'name', t.name, '#ffe9a8', (model.userData.top || 3) + 1.1, 0.55);
       }
       const ud = v.model.userData;
+      // say what a stuck tower is waiting for, so a half-built tower never looks like a bug
+      if (t.kind === 'copy' || t.kind === 'vault') {
+        const st = t.state === 'pullfail' ? `⛔ Model ${t.ver} doesn't exist` : t.state === 'warming' ? '⏳ Warming up' : t.state === 'lost' ? '⚡ Machine down' : t.state === 'oom' ? `💥 Out of memory · restart in ${Math.max(1, Math.ceil(t.wait - t.t))} s` : t.state === 'building' && t.restarts ? '🔁 Restarting' : '';
+        setLabel(v.group, 'st', st, t.state === 'warming' ? '#ffe9a8' : '#ffb4b4', (ud.top || 3) + (t.name ? 2.0 : 1.3), 0.5);
+      }
       if (GADGETS[t.kind]) {
         setPips(v.model, t.lv || 1);
         if (ud.drone) { const a = S.phase === 'wave' ? null : 0; ud.drone.position.set(t.fx ?? t.x, 3.6 + (motion ? Math.sin(time * 3 + t.id) * 0.2 : 0), t.fz ?? t.z); if (a === 0 && t.fx == null) ud.drone.position.set(t.x, 1.4, t.z); if (motion) ud.drone.rotation.y += dt * 2; }

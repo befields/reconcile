@@ -488,7 +488,7 @@ export function createGame(opts = {}) {
     const surge = Math.ceil(want * 0.25), unav = Math.floor(want * 0.25);
     let pend = 0;
     const create = (n) => { for (let i = 0; i < n; i++) { if (!placeTower('copy', { by: 'robot' })) { pend += n - i; break; } } };
-    const remove = (list) => list.forEach((t) => { t.state = 'gone'; ev('remove', { id: t.id }); });
+    const remove = (list) => list.forEach((t) => { const unfinished = !isAvail(t) && t.state !== 'pullfail'; t.state = 'gone'; ev('remove', { id: t.id, unfinished }); });
     if (!old.length) {
       if (fresh.length < want) create(want - fresh.length);
       else if (fresh.length > want) remove(fresh.slice().sort((a, b) => (isAvail(a) - isAvail(b)) || b.id - a.id).slice(0, fresh.length - want));

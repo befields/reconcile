@@ -103,6 +103,7 @@ function handleEvents(events) {
     if (e.type === 'won') { SFX('win'); setTimeout(() => waveWon(), 500); }
     if (e.type === 'lost') { SFX('lose'); setTimeout(() => waveLost(), 300); }
     if (e.type === 'break') toast('💥 A raider\'s bomb broke a tower!');
+    if (e.type === 'remove' && e.unfinished && !G.S._removeToast) { G.S._removeToast = 1; toast('The plan wants fewer towers now, so the robot removed one that was not finished yet. Kubernetes removes unfinished (Pending) and newest pods first.'); }
     if (e.type === 'fuse') { SFX('no'); if (!G.S._fuseToast) { G.S._fuseToast = 1; toast('💣 A raider is lighting its fuse! Shoot it down in 2 seconds or it breaks a tower. Weapons can stop raiders.'); } }
     if (e.type === 'zap') SFX('zap');
     if (e.type === 'pulse') SFX('click');

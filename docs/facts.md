@@ -20,6 +20,7 @@ All checked on 2026-12-16 for v0.3 (the 10-chapter tower defense). The Kubernete
 | Pods are the smallest deployable units of computing you can create and manage in Kubernetes; you rarely create individual pods directly, a workload resource creates them | [Pods](https://kubernetes.io/docs/concepts/workloads/pods/) |
 | Kubernetes runs your workload by placing containers into pods to run on nodes; a node may be a virtual or physical machine | [Nodes](https://kubernetes.io/docs/concepts/architecture/nodes/) |
 | A pod that has been accepted but whose containers aren't set up yet is `Pending`, which includes time spent waiting to be scheduled | [Pod lifecycle: pod phase](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/) |
+| When a ReplicaSet scales down, Pending pods are removed first, then newer pods before older ones | [ReplicaSet: scaling a ReplicaSet](https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/) |
 | A Job runs pods until a specified number of them complete successfully; then the Job is complete | [Jobs](https://kubernetes.io/docs/concepts/workloads/controllers/job/) |
 | A CronJob creates Jobs on a repeating schedule | [CronJob](https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/) |
 | A DaemonSet ensures that all (or some) nodes run a copy of a pod; as nodes are added, pods are added to them. Typical uses are a log collector or a monitoring agent on every node | [DaemonSet](https://kubernetes.io/docs/concepts/workloads/controllers/daemonset/) |
