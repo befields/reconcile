@@ -25,7 +25,8 @@ export const VERSION_COLOR = { 1: 0x2ee6c8, 2: 0x4aa8ff, 3: 0xb070ff, 4: 0xffc23
 export const THEMES = {
   meadow:  { ground: [0x6fc24a, 0x4fa83c, 0x8fd35a], cliff: 0x9a6b43, turf: 0x4fa83c, road: [0xbeb6a6, 0xa89e8c, 0xcdc6b6], bed: 0x7d6a52, sea: 0x4fb4d8, seaKind: 'water', fog: 0xbfe6f5, sky: ['#9fdcff', '#e8f7ff'], tuft: [0x5fb846, 0x83cc52], flowers: true, weather: null },
   canyon:  { ground: [0xe2a35f, 0xcf8a4a, 0xedbb7a], cliff: 0xb4552f, turf: 0xc9773d, road: [0xd3be9a, 0xc1a87d, 0xd8caae], bed: 0x9a6a3e, sea: 0xd99a5e, seaKind: 'sand', fog: 0xf3d2a6, sky: ['#ffbf80', '#ffe9cc'], tuft: [0xb8a24c, 0x9c8a3a], flowers: false, weather: 'dust' },
-  snow:    { ground: [0xf2f6fb, 0xdfe8f2, 0xffffff], cliff: 0x8aa0b8, turf: 0xe3ecf5, road: [0xa1acb7, 0x8b97a4, 0xb6bec6], bed: 0x7b8896, sea: 0x9fd8ef, seaKind: 'ice', fog: 0xdbeaf6, sky: ['#b8d8f0', '#f4fbff'], tuft: [0xc8d8e6, 0xb2c6d6], flowers: false, weather: 'snow' },
+  // snow is nearly white, so it gets less light and less glow, a blue-grey tint and darker roads, or the map washes out
+  snow:    { ground: [0xc9d6e4, 0xb9c8d9, 0xd6e0eb], cliff: 0x6f86a0, turf: 0xbccbdc, road: [0x7d8896, 0x6b7684, 0x8c96a2], bed: 0x5e6b7a, sea: 0x7fc4e2, seaKind: 'ice', fog: 0xb4c8dc, exposure: 0.8, sunMul: 0.7, bloom: 0.12, sky: ['#b8d8f0', '#f4fbff'], tuft: [0xc8d8e6, 0xb2c6d6], flowers: false, weather: 'snow' },
   swamp:   { ground: [0x5d7a3a, 0x4a6530, 0x6f8c45], cliff: 0x4a3c2a, turf: 0x48622f, road: [0x948d74, 0x7c7662, 0xa39c84], bed: 0x4a4434, sea: 0x3f5a46, seaKind: 'murk', fog: 0xa9bfa2, fogNear: 45, sky: ['#9fb89c', '#dbe8d4'], tuft: [0x6b8a3a, 0x7d9c40], flowers: false, weather: 'fireflies' },
   volcano: { ground: [0x4a4044, 0x3a3236, 0x5a4e50], cliff: 0x2a2224, turf: 0x3a3034, road: [0x796f69, 0x615954, 0x8a8079], bed: 0x2e2626, sea: 0xff5a1a, seaKind: 'lava', fog: 0x5a3a34, sky: ['#5a2a2a', '#c86a3a'], tuft: [0x5a4a40, 0x6a5a48], flowers: false, weather: 'embers' },
   autumn:  { ground: [0xc9a44a, 0xb5883a, 0x8fa846], cliff: 0x8a5a33, turf: 0xa8823a, road: [0xbeb6a6, 0xaa9e87, 0xcac1b0], bed: 0x7d6a52, sea: 0x4f9ec8, seaKind: 'water', fog: 0xf0d8b0, sky: ['#ffcf8f', '#fff2dc'], tuft: [0xc28a3a, 0xa8a040], flowers: false, weather: 'leaves' },
@@ -704,13 +705,13 @@ export function createScene(canvas) {
       }
       return;
     }
-    const n = kind === 'snow' ? 900 : kind === 'leaves' ? 160 : kind === 'embers' ? 260 : kind === 'dust' ? 200 : 120;
+    const n = kind === 'snow' ? 420 : kind === 'leaves' ? 160 : kind === 'embers' ? 260 : kind === 'dust' ? 200 : 120;
     const geo = new THREE.BufferGeometry(); const pos = new Float32Array(n * 3); const seed = new Float32Array(n);
     for (let i = 0; i < n; i++) { pos[i * 3] = rr(-32, 32); pos[i * 3 + 1] = rr(0, 18); pos[i * 3 + 2] = rr(-22, 22); seed[i] = R() * 10; }
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const color = { snow: 0xffffff, leaves: 0xe8803a, embers: 0xffa040, dust: 0xf0c890, fireflies: 0xfff27a }[kind];
-    const size = { snow: 0.22, leaves: 0.4, embers: 0.18, dust: 0.16, fireflies: 0.26 }[kind];
-    const m = new THREE.PointsMaterial({ color, size, transparent: true, opacity: kind === 'dust' ? 0.5 : 0.9, depthWrite: false, blending: kind === 'embers' || kind === 'fireflies' ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const color = { snow: 0xeaf2fa, leaves: 0xe8803a, embers: 0xffa040, dust: 0xf0c890, fireflies: 0xfff27a }[kind];
+    const size = { snow: 0.18, leaves: 0.4, embers: 0.18, dust: 0.16, fireflies: 0.26 }[kind];
+    const m = new THREE.PointsMaterial({ color, size, transparent: true, opacity: kind === 'dust' ? 0.5 : kind === 'snow' ? 0.75 : 0.9, depthWrite: false, blending: kind === 'embers' || kind === 'fireflies' ? THREE.AdditiveBlending : THREE.NormalBlending });
     const pts = new THREE.Points(geo, m); world.add(pts);
     weather = { kind, pts, pos, seed, n };
   }
@@ -769,14 +770,15 @@ export function createScene(canvas) {
   function applyLight() {
     const n = night || theme.dark;
     hemi.intensity = n ? 0.34 : 0.95; hemi.color.set(n ? 0x6b7fbf : 0xdff1ff); hemi.groundColor.set(n ? 0x1d2a1a : 0x5a7d3a);
-    sun.intensity = n ? 0.6 : (theme === THEMES.volcano ? 1.6 : 2.0); sun.color.set(n ? 0x9fb4ff : theme === THEMES.volcano ? 0xffb080 : 0xfff0d8);
+    sun.intensity = (n ? 0.6 : (theme === THEMES.volcano ? 1.6 : 2.0)) * (n ? 1 : (theme.sunMul || 1)); sun.color.set(n ? 0x9fb4ff : theme === THEMES.volcano ? 0xffb080 : 0xfff0d8);
     fill.intensity = n ? 0.25 : 0.5;
     scene.environmentIntensity = n ? 0.18 : 0.45;
     scene.fog.color.set(n ? (theme.dark ? 0x120c22 : 0x152036) : theme.fog);
     scene.fog.near = (theme.fogNear || 75) + 30; scene.fog.far = (theme.fogNear || 75) + 130;
     if (winMat) winMat.emissiveIntensity = n ? 2.2 : 0.25;
     torches.forEach((t) => { t.light.userData.base = n ? 14 : 5; });
-    bloom.strength = n ? 0.75 : theme === THEMES.volcano ? 0.65 : 0.45;
+    bloom.strength = n ? 0.75 : theme === THEMES.volcano ? 0.65 : (theme.bloom ?? 0.45);
+    renderer.toneMappingExposure = n ? 0.95 : (theme.exposure || 0.95);
   }
   function setNight(n) { night = n; applyLight(); }
 
