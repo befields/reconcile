@@ -56,6 +56,7 @@ const toasts = [];
 
 let playing = false; // a chapter has been picked and is in progress
 function startChapter(i, opts = {}) {
+  leaveTitle();
   chIndex = i;
   playing = !opts.quiet;
   const ch = CHAPTERS[i];
@@ -74,11 +75,62 @@ function startChapter(i, opts = {}) {
   renderAll();
 }
 
+// ---------------------------------------------------------------- title screen
+// Behind the title, Ember Peak plays itself: a few towers and weapons hold off a wave while the camera drifts.
+// None of it counts: no cards, questions, toasts or saves. Play starts your next chapter for real.
+let titling = false;
+const DEMO_CH = CHAPTERS.findIndex((c) => c.id === 'volcano');
+function demoGame() {
+  G = createGame({ chapter: CHAPTERS[DEMO_CH].id, known: SAVE.guide || [], seed: 11 });
+  G.S.earnedBefore = 1e6; G.S.gold = 1e6;
+  for (let i = 0; i < 3; i++) G.buyMachine();
+  G.nudge('mem', 1); G.nudge('mem', 1);
+  G.setDraft('want', 8); G.apply();
+  for (let i = 0, n = Math.round(6 / T.dt); i < n; i++) G.step(T.dt);
+  for (const k of ['fire', 'lightning', 'laser', 'frost', 'goo', 'cannon']) { const p = G.suggest(); if (p) G.placeAt(p.x, p.z, k); }
+  // let the weapons finish building and the first visitors reach the road before anyone sees it
+  const run = (sec) => { for (let i = 0, n = Math.round(sec / T.dt); i < n; i++) G.step(T.dt); };
+  run(10); G.start(); run(7);
+}
+function showTitle() {
+  if (modal) closeModal();
+  titling = true; playing = false; chIndex = DEMO_CH;
+  V.loadChapter(CHAPTERS[DEMO_CH]);
+  demoGame();
+  AUDIO.chapter(CHAPTERS[DEMO_CH].n, true);
+  V.setNight(SAVE.theme === 'dark');
+  document.body.style.background = '#140604';
+  document.body.classList.add('titling'); V.setTitle(true); fitTitle();
+  setTimeout(() => { if (titling && !modal) $('#tPlay').focus(); }, 30);
+}
+function leaveTitle() { if (!titling) return; titling = false; document.body.classList.remove('titling'); V.setTitle(false); }
+// the next chapter to play: the first one not passed yet
+function titlePlay() { const m = new Set(SAVE.mastered); const i = CHAPTERS.findIndex((c) => !m.has(c.id)); startChapter(i < 0 ? 0 : i); }
+// keep the logo and menu in proportion on any screen: left side on wide screens, centred on tall ones
+function fitTitle() {
+  const el = $('#title'), col = $('#title .tcol'); if (!el || !col) return;
+  const w = innerWidth, h = innerHeight, wide = w / h > 1.2;
+  const colH = wide ? 880 : 1300;
+  const s = Math.min(h / (colH + 20), (wide ? w * 0.6 : w) / 860);
+  const left = (wide ? w * 0.3 : w / 2) - 410 * s, top = (h - colH * s) / 2;
+  col.style.transform = `translate(${Math.max(0, left)}px, ${top}px) scale(${s})`;
+  el.classList.toggle('narrow', !wide);
+}
+addEventListener('resize', fitTitle);
+function titleFocus(d) { const bs = [...document.querySelectorAll('#title .menu button')]; const i = bs.indexOf(document.activeElement); bs[(i + d + bs.length) % bs.length].focus(); }
+
 // ---------------------------------------------------------------- loop
 let last = performance.now(), acc = 0, time = 0, loopClock = 0;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (G) {
+  if (G && titling) {
+    const events = [];
+    if (!modal) {
+      acc += dt; while (acc >= T.dt) { G.step(T.dt); events.push(...G.S.events); acc -= T.dt; }
+      if (G.S.phase !== 'wave') { if (G.S.phase === 'build' && G.S.wi < G.ch.waves.length - 1) { G.next(); G.start(); } if (G.S.phase !== 'wave') demoGame(); }
+    }
+    time += dt; V.sync(G, modal ? 0 : dt, time, events); pollPad();
+  } else if (G) {
     const running = !paused && !modal;
     const events = [];
     if (running) {
@@ -361,7 +413,7 @@ function closeModal() {
   const m = modal; modal = null;
   $('#overlay').classList.remove('on');
   renderAll();
-  canvas.focus({ preventScroll: true });
+  if (titling) $('#tPlay').focus({ preventScroll: true }); else canvas.focus({ preventScroll: true });
   if (m && m.onClose) m.onClose();
 }
 // a "why" card: stays at least 5 seconds with the game paused
@@ -378,8 +430,8 @@ function titleScreen() {
     const open = BOOTH || i === 0 || mastered.has(CHAPTERS[i - 1].id) || mastered.has(c.id);
     return `<button data-chapter="${i}" class="${mastered.has(c.id) ? 'done' : ''}" ${open ? '' : 'disabled'}><b>${c.n}. ${esc(c.name)}</b>${esc(c.topic)}${mastered.has(c.id) ? ' ✓' : open ? '' : ' 🔒'}</button>`;
   }).join('');
-  const resume = playing ? `<div class="btns" style="margin-top:0"><button class="key" id="bResume" data-autofocus>▶ Back to Chapter ${chIndex + 1}</button><span style="font-size:14px">or pick a chapter below to start it from the beginning.</span></div>` : '';
-  openModal(`${window.RC_LOGO || ''}<h1 id="cardTitle">Reconcile</h1>${resume}
+  const resume = titling ? `<div class="btns" style="margin-top:0"><button class="key" id="bResume">◀ Back to the title</button><span style="font-size:14px">or pick a chapter below.</span></div>` : playing ? `<div class="btns" style="margin-top:0"><button class="key" id="bResume" data-autofocus>▶ Back to Chapter ${chIndex + 1}</button><span style="font-size:14px">or pick a chapter below to start it from the beginning.</span></div>` : '';
+  openModal(`${window.RC_LOGO || ''}<h1 id="cardTitle">Reconcile: Tower Defense</h1>${resume}
     <p><b>A tower defense game about how Kubernetes and OpenShift keep apps running.</b> No tech knowledge needed: every idea is explained in plain words first, one at a time.</p>
     <h2>What you'll learn</h2>
     <ul><li>Your app runs as <b>copies</b> (pods) on <b>machines</b> (nodes).</li><li>You write a <b>plan</b> (desired state) and <b>robots</b> (controllers) make it true. You don't fix things by hand.</li><li>Updates, rollbacks, memory, health checks, jobs, beacons on every machine, vaults that remember, and autoscaling.</li></ul>
@@ -547,6 +599,9 @@ document.addEventListener('click', (e) => {
     case 'bSound': toggleSound(); break;
     case 'bGuide': guideBook(); break;
     case 'bResume': closeModal(); break;
+    case 'tPlay': titlePlay(); break;
+    case 'tChapters': titleScreen(); break;
+    case 'tGuide': guideBook(); break;
     default:
   }
 });
@@ -649,10 +704,21 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (modal) {
     if (modal.quiz && ['1', '2', '3', 'a', 'b', 'c'].includes(k.toLowerCase())) { const i = { 1: 0, 2: 1, 3: 2, a: 0, b: 1, c: 2 }[k.toLowerCase()]; const btn = $(`#card [data-ans="${i}"]`); if (btn && !btn.disabled) answerQuiz(i); e.preventDefault(); return; }
-    if (k === 'Escape' && (['intro', 'right', 'ups', 'tower', 'book'].includes(modal.kind) || (modal.kind === 'title' && playing))) { closeModal(); e.preventDefault(); }
+    if (k === 'Escape' && (['intro', 'right', 'ups', 'tower', 'book'].includes(modal.kind) || (modal.kind === 'title' && (playing || titling)))) { closeModal(); e.preventDefault(); }
     if (k === 'l' || k === 'L') toggleTheme();
     if (k === 'm' || k === 'M') toggleMotion();
     if (k === 's' || k === 'S') toggleSound();
+    return;
+  }
+  if (titling) {
+    const lk = k.toLowerCase();
+    if (k === 'Enter' || k === ' ') { if (!(document.activeElement && document.activeElement.closest('#title button'))) { titlePlay(); e.preventDefault(); } }
+    else if (k === 'ArrowDown' || k === 'ArrowUp') { titleFocus(k === 'ArrowDown' ? 1 : -1); e.preventDefault(); }
+    else if (lk === 'c') titleScreen();
+    else if (lk === 'g') guideBook();
+    else if (lk === 'l') toggleTheme();
+    else if (lk === 'm') toggleMotion();
+    else if (lk === 's') toggleSound();
     return;
   }
   if (e.target.closest && e.target.closest('input')) return;
@@ -692,6 +758,12 @@ function pollPad() {
     if (dir) { const bs = [...document.querySelectorAll('#card button:not([disabled])')]; const i = bs.indexOf(document.activeElement); const n = bs[(i + (dir[0] + dir[1] > 0 ? 1 : -1) + bs.length) % bs.length]; if (n) n.focus(); }
     return;
   }
+  if (titling) {
+    if (dir && dir[1]) titleFocus(dir[1]);
+    if (press(0)) { const f = document.activeElement && document.activeElement.closest('#title button'); if (f) f.click(); else titlePlay(); }
+    if (press(9)) titlePlay();
+    return;
+  }
   if (dir) moveCursor(...screenDir(dir));
   if (press(0)) { if (kc) useTarget(cursorTarget()); else moveCursor(0, 0); }
   if (press(9)) doStart();
@@ -703,7 +775,7 @@ function pollPad() {
 
 // for tests
 window.RC = {
-  get G() { return G; }, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
+  get G() { return G; }, title: () => titling, showTitle, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
   guide: () => SAVE.guide.slice(), guideBook, teachWave, knowAll: () => { SAVE.guide = Object.keys(GUIDE); if (G) SAVE.guide.forEach((k) => G.learn(k)); },
   quick: () => { quickNext = 0; quickTick(0); return !!quickShown; }, askQuick, towerCard,
   modal: () => modal && modal.kind, clock: () => loopClock, audio: () => AUDIO.state(), closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
@@ -713,6 +785,5 @@ window.RC = {
 $('#bTheme').textContent = SAVE.theme === 'dark' ? 'Day' : 'Night';
 $('#bMotion').textContent = SAVE.motion ? 'Motion on' : 'Motion off';
 $('#bSound').textContent = SAVE.sound !== false ? '🔊' : '🔇';
-startChapter(0, { quiet: true });
-titleScreen();
+showTitle();
 requestAnimationFrame(frame);

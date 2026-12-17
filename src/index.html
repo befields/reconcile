@@ -147,6 +147,35 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
   .it{font-size:15px}
 }
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+
+/* ---------- title screen: the live island behind, the arched logo and menu on the left ---------- */
+#title{position:fixed;inset:0;display:none;z-index:4;color:#f3d9c6}
+body.titling #title{display:block}
+body.titling #stage>*:not(#board){display:none!important}
+#title .shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(14,6,4,.96) 0%,rgba(14,6,4,.86) 36%,rgba(14,6,4,.2) 64%,rgba(14,6,4,0) 80%),linear-gradient(0deg,rgba(14,6,4,.6),rgba(14,6,4,0) 28%)}
+#title.narrow .shade{background:radial-gradient(ellipse 80% 70% at 50% 50%,rgba(14,6,4,.86),rgba(14,6,4,.7))}
+#title .tcol{position:absolute;left:0;top:0;width:820px;height:880px;transform-origin:0 0}
+#title .rh{position:absolute;left:0;top:54px;width:820px;height:44px;object-fit:contain}
+#title svg{position:absolute;left:0;top:102px;width:820px;height:380px;overflow:visible;filter:drop-shadow(0 0 26px rgba(255,90,20,.5));font-family:"Arial Black","Helvetica Neue",Arial,"Liberation Sans",sans-serif}
+#title .sub{position:absolute;left:80px;top:494px;width:660px;margin:0;text-align:center;font-size:25px;line-height:1.38;font-weight:700}
+#title .menu{position:absolute;left:160px;top:616px;width:500px;display:grid;gap:12px}
+#title .menu button{display:flex;justify-content:space-between;align-items:center;min-height:0;font-size:24px;font-weight:800;padding:12px 22px;border-radius:14px;text-align:left;color:#f3d9c6;border:2px solid rgba(255,200,160,.2);background:rgba(255,255,255,.05);box-shadow:none}
+#title .menu button small{font-size:17px;opacity:.75}
+#title .menu button:focus-visible{outline:4px solid var(--focus);outline-offset:3px}
+#title .menu #tPlay{background:linear-gradient(#ffd75a,#f2a71b);color:#3b2512;border:4px solid #3b2512;font-size:27px;box-shadow:0 6px 0 #3b2512,0 0 30px rgba(255,150,40,.55)}
+#title .menu #tPlay small{font-weight:900;opacity:1;border:3px solid #3b2512;border-radius:8px;padding:1px 10px;letter-spacing:.08em}
+[data-motion=on] #title .menu #tPlay{animation:tglow 1.6s ease-in-out infinite alternate}
+@keyframes tglow{to{box-shadow:0 6px 0 #3b2512,0 0 46px rgba(255,170,60,.85)}}
+@media (prefers-reduced-motion:reduce){#title .menu #tPlay{animation:none!important}}
+#title .foot{position:absolute;left:0;top:852px;width:820px;text-align:center;font-size:17px;font-weight:700;color:#b99a88;margin:0}
+/* tall screens (phones): bigger text and buttons so they stay easy to read and tap after scaling */
+#title.narrow .tcol{height:1300px}
+#title.narrow .sub{font-size:36px;left:40px;width:740px}
+#title.narrow .menu{top:700px;left:110px;width:600px;gap:20px}
+#title.narrow .menu button{font-size:42px;padding:24px 30px;border-radius:20px}
+#title.narrow .menu #tPlay{font-size:46px}
+#title.narrow .menu button small{font-size:28px}
+#title.narrow .foot{top:1120px;font-size:28px;left:20px;width:780px}
 </style>
 </head>
 <body>
@@ -179,6 +208,39 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
   <button id="quickQ" aria-label="Quick question"></button>
   <div id="toast" aria-live="polite"></div>
 </div>
+<section id="title" aria-labelledby="tName">
+  <div class="shade"></div>
+  <div class="tcol">
+    <h1 id="tName" class="sr"><!--RH-->Red Hat <!--/RH-->Reconcile: Tower Defense</h1>
+    <!--RH--><img class="rh" alt="Red Hat" src="%%LOGO_REVERSE%%"><!--/RH-->
+    <svg viewBox="0 0 820 380" aria-hidden="true">
+      <defs>
+        <path id="tArc" d="M 40 250 Q 410 80 780 250"/>
+        <path id="tRibArc" d="M -320 30 Q 0 -52 320 30"/>
+        <linearGradient id="tLava" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".4" stop-color="#ffb23a"/><stop offset=".8" stop-color="#ee3a14"/><stop offset="1" stop-color="#b3180b"/></linearGradient>
+      </defs>
+      <!-- textLength keeps the words the same length on the arc whatever font the computer has -->
+      <g font-size="124" font-weight="900" text-anchor="middle">
+        <text fill="#2a0a04" stroke="#2a0a04" stroke-width="28" stroke-linejoin="round" transform="translate(0 12)" textLength="720" lengthAdjust="spacingAndGlyphs"><textPath href="#tArc" startOffset="50%">RECONCILE</textPath></text>
+        <text fill="#2a0a04" stroke="#2a0a04" stroke-width="24" stroke-linejoin="round" textLength="720" lengthAdjust="spacingAndGlyphs"><textPath href="#tArc" startOffset="50%">RECONCILE</textPath></text>
+        <text fill="url(#tLava)" stroke="#fff" stroke-width="2.5" textLength="720" lengthAdjust="spacingAndGlyphs"><textPath href="#tArc" startOffset="50%">RECONCILE</textPath></text>
+      </g>
+      <g transform="translate(410 318) scale(.8)">
+        <path d="M -395 0 L -315 -6 L -305 66 L -395 70 L -362 36 Z" fill="#7a0000" stroke="#2a0a04" stroke-width="7" stroke-linejoin="round"/>
+        <path d="M 395 0 L 315 -6 L 305 66 L 395 70 L 362 36 Z" fill="#7a0000" stroke="#2a0a04" stroke-width="7" stroke-linejoin="round"/>
+        <path d="M -335 -28 Q 0 -112 335 -28 L 335 54 Q 0 -30 -335 54 Z" fill="#d40000" stroke="#2a0a04" stroke-width="8" stroke-linejoin="round"/>
+        <text font-size="54" font-weight="900" fill="#fff" stroke="#5a0000" stroke-width="2" text-anchor="middle" textLength="590" lengthAdjust="spacingAndGlyphs"><textPath href="#tRibArc" startOffset="50%">TOWER DEFENSE</textPath></text>
+      </g>
+    </svg>
+    <p class="sub">Waves are coming. Change the plan, and the robots build your towers. Learn how Kubernetes and OpenShift keep apps running.</p>
+    <div class="menu">
+      <button id="tPlay">▶ Play <small>ENTER</small></button>
+      <button id="tChapters">Chapters <small>10 islands</small></button>
+      <button id="tGuide">Field Guide <small>G</small></button>
+    </div>
+    <p class="foot">Keyboard · touch · gamepad &nbsp;·&nbsp; L light/dark &nbsp;·&nbsp; M pause motion &nbsp;·&nbsp; S sound</p>
+  </div>
+</section>
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="cardTitle"><div id="card" class="parch"></div></div>
 <div id="nogl"><div><h1>Reconcile needs 3D graphics (WebGL)</h1><p>Your browser has WebGL turned off or doesn't support it. Try another browser, or turn on hardware acceleration in your browser settings.</p></div></div>
 <script>

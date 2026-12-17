@@ -33,13 +33,42 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
 
   for (const file of ['reconcile.html', 'reconcile-open.html']) {
     const { page, errors, requests } = await open(file);
+    const tt = await page.evaluate(() => ({ on: RC.title() && getComputedStyle(document.getElementById('title')).display !== 'none', text: document.getElementById('title').innerText, name: document.getElementById('tName').textContent, focus: document.activeElement.id }));
+    check(tt.on && /Kubernetes and OpenShift/.test(tt.text) && /Play/.test(tt.text) && tt.focus === 'tPlay', `${file}: the title screen shows, says what you'll learn, and Play has focus`);
+    check(file === 'reconcile.html' ? tt.name === 'Red Hat Reconcile: Tower Defense' : tt.name === 'Reconcile: Tower Defense', `${file}: the title is named ${tt.name}`);
+    if (file === 'reconcile.html') await page.screenshot({ path: path.join(out, 'title.png') });
+    await page.click('#tChapters'); await wait(300);
     const t = await page.$eval('#card', (e) => e.innerText);
-    check(/What you'll learn/.test(t) && /How to play/.test(t), `${file}: title says what you'll learn and how to play`);
+    check(/What you'll learn/.test(t) && /How to play/.test(t), `${file}: Chapters says what you'll learn and how to play`);
     check(errors.length === 0, `${file}: no errors (${errors.slice(0, 3).join(' | ')})`);
     check(requests.length === 0, `${file}: no network requests (${requests.slice(0, 3).join(' ')})`);
     const brand = await page.$$eval('img[alt="Red Hat"]', (x) => x.length);
     check(file === 'reconcile.html' ? brand > 0 : brand === 0, `${file}: Red Hat logo only in the Red Hat edition`);
-    if (file === 'reconcile.html') await page.screenshot({ path: path.join(out, 'title.png') });
+    await page.close();
+  }
+
+  // the title screen: the live island plays behind it, arrows move between the buttons, Esc comes back, Enter plays
+  {
+    const { page, errors } = await open('reconcile.html');
+    const demo = await page.evaluate(() => ({ ch: RC.G.ch.id, phase: RC.G.S.phase, hud: getComputedStyle(document.getElementById('hud')).display }));
+    check(demo.ch === 'volcano' && demo.phase === 'wave' && demo.hud === 'none', `the title shows Ember Peak playing a wave behind it, with the game panels hidden (${JSON.stringify(demo)})`);
+    await page.keyboard.press('ArrowDown'); await wait(100);
+    check(await page.evaluate(() => document.activeElement.id === 'tChapters'), 'arrow down moves to Chapters');
+    await page.keyboard.press('Enter'); await wait(300);
+    check(await page.evaluate(() => RC.modal() === 'title' && /Back to the title/.test(document.getElementById('card').innerText)), 'Enter on Chapters opens the chapter list, with a way back');
+    await page.keyboard.press('Escape'); await wait(200);
+    check(await page.evaluate(() => RC.modal() === null && RC.title() && document.activeElement.id === 'tPlay'), 'Esc goes back to the title with Play focused');
+    await page.keyboard.press('g'); await wait(200);
+    check(await page.evaluate(() => RC.modal() === 'book'), 'G opens the Field Guide from the title');
+    await page.keyboard.press('Escape'); await wait(200);
+    const before = await page.evaluate(() => document.documentElement.dataset.theme);
+    await page.keyboard.press('l'); await wait(100);
+    check(await page.evaluate((b) => document.documentElement.dataset.theme !== b, before), 'L switches light and dark on the title');
+    await page.keyboard.press('l'); await wait(100);
+    await page.keyboard.press('Enter'); await wait(400);
+    const st = await page.evaluate(() => ({ title: RC.title(), modal: RC.modal(), ch: RC.G.ch.id, hud: getComputedStyle(document.getElementById('hud')).display }));
+    check(!st.title && st.modal === 'intro' && st.ch === 'meadow' && st.hud !== 'none', `Enter plays: chapter 1 opens on the game screen (${JSON.stringify(st)})`);
+    check(errors.length === 0, `title screen: no errors (${errors.slice(0, 2).join(' | ')})`);
     await page.close();
   }
 
@@ -47,6 +76,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   {
     const { page, errors } = await open('reconcile.html');
     await page.evaluate(() => RC.knowAll());   // the Field Guide is tested on its own below
+    await page.click('#tChapters'); await wait(200);
     await page.click('[data-chapter="0"]'); await wait(300);
     check((await page.$eval('#card', (e) => e.innerText)).includes("What you'll learn"), 'chapter card says what you will learn');
     await page.click('[data-close]'); await wait(300);
@@ -143,12 +173,16 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   {
     const { page, errors } = await open('reconcile.html?booth');
     await page.evaluate(() => RC.knowAll());
+    await page.click('#tChapters'); await wait(200);
     check(await page.$eval('[data-chapter="9"]', (b) => !b.disabled), 'booth mode: every chapter is open');
     await page.click('#easy'); await wait(100);
     await page.click('[data-chapter="0"]'); await wait(200); await page.click('[data-close]'); await wait(200);
     await page.evaluate(() => { const p = RC.G.suggest(); RC.G.placeAt(p.x, p.z, 'copy'); RC.G.start(); });
+    // measure against the game's own clock, over at least 2 seconds of it, so a slow or busy test machine
+    // (few frames a second) doesn't skew the number
+    await page.waitForFunction(() => RC.G.S.t > 0, { timeout: 30000 });
     const t0 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
-    await wait(3000);
+    await page.waitForFunction((c) => RC.clock() - c >= 2, { timeout: 90000, polling: 100 }, t0[1]);
     const t1 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
     const rate = (t1[0] - t0[0]) / (t1[1] - t0[1]);
     check(rate > 0.4 && rate < 0.75, `Easy runs the game slower (game seconds per real second: ${rate.toFixed(2)})`);
@@ -160,6 +194,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // Field Guide: an idea is introduced on a card before any question asks about it
   {
     const { page, errors } = await open('reconcile.html');
+    await page.click('#tChapters'); await wait(200);
     await page.click('[data-chapter="0"]'); await wait(300); await page.click('[data-close]'); await wait(300);
     const c1 = await page.evaluate(() => [RC.modal(), document.getElementById('card').innerText]);
     check(c1[0] === 'guide' && /pod/.test(c1[1]) && /field guide/i.test(c1[1]), 'chapter 1 opens with the Field Guide card for a pod');
