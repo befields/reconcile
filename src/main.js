@@ -59,6 +59,7 @@ function startChapter(i, opts = {}) {
   leaveTitle();
   chIndex = i;
   playing = !opts.quiet;
+  acc = 0; // a new game starts with no time owed or banked from the one before
   const ch = CHAPTERS[i];
   G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, earned: SAVE.earned || 0, known: SAVE.guide || [], seed: 7 });
   guideQueue.length = 0;
@@ -94,13 +95,15 @@ function demoGame() {
 }
 function showTitle() {
   if (modal) closeModal();
-  titling = true; playing = false; chIndex = DEMO_CH;
+  titling = true; playing = false; chIndex = DEMO_CH; acc = 0;
   V.loadChapter(CHAPTERS[DEMO_CH]);
   demoGame();
   AUDIO.chapter(CHAPTERS[DEMO_CH].n, true);
   V.setNight(SAVE.theme === 'dark');
   document.body.style.background = '#140604';
   document.body.classList.add('titling'); V.setTitle(true); fitTitle();
+  // focus Play now, so the keyboard works before the first (slow) frame is drawn, and again once the page settles
+  if (!modal) $('#tPlay').focus({ preventScroll: true });
   setTimeout(() => { if (titling && !modal) $('#tPlay').focus(); }, 30);
 }
 function leaveTitle() { if (!titling) return; titling = false; document.body.classList.remove('titling'); V.setTitle(false); }
@@ -122,7 +125,9 @@ function titleFocus(d) { const bs = [...document.querySelectorAll('#title .menu 
 // ---------------------------------------------------------------- loop
 let last = performance.now(), acc = 0, time = 0, loopClock = 0;
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  // never negative: the first frame's timestamp can be older than the moment the script finished loading, and a
+  // negative step used to leave the game clock seconds in debt, so the first wave stood still until it was paid back
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
   if (G && titling) {
     const events = [];
     if (!modal) {
