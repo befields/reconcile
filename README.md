@@ -1,5 +1,7 @@
 # Reconcile: Tower Defense
 
+[![CI](https://github.com/befields/reconcile/actions/workflows/ci.yml/badge.svg)](https://github.com/befields/reconcile/actions/workflows/ci.yml) [![CodeQL](https://github.com/befields/reconcile/actions/workflows/codeql.yml/badge.svg)](https://github.com/befields/reconcile/actions/workflows/codeql.yml) [![Security](https://github.com/befields/reconcile/actions/workflows/security.yml/badge.svg)](https://github.com/befields/reconcile/actions/workflows/security.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/befields/reconcile/badge)](https://scorecard.dev/viewer/?uri=github.com/befields/reconcile)
+
 A 3D tower defense game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. Visitors walk a winding road to your shop, and towers (copies of your app) serve them before they get there. At first you build towers yourself. Then a flying robot (a controller) takes over: you write down what you want in a plan, press Apply, and the robot builds and rebuilds towers to match. Ten chapters, each on its own map, add one idea at a time in plain words. The real Kubernetes words appear as you earn them.
 
 The title screen shows Ember Peak playing itself behind the logo. Press Enter (or tap Play, or press Start on a gamepad) to start your next unfinished chapter. Chapters lists all ten, and Field Guide opens every idea you have learned so far.
@@ -64,11 +66,13 @@ The game respects `prefers-reduced-motion`; M turns motion off too.
 ## Building and testing
 
 ```bash
-npm install
+npm ci
 npm run build        # writes both HTML files
 npm test             # rules tests in Node: good player wins, skipping a lesson loses, questions come back
 npm run test:browser # headless Chrome: controls, why cards, knowledge check, screenshots in shots/
 ```
+
+CI runs the build check, the rules tests and every browser test on each pull request, along with CodeQL, a dependency review, a gitleaks secret scan and a check that no tool attribution slips into commits. See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 Every fact the game states is listed with its official source in [docs/facts.md](docs/facts.md), along with what the game simplifies. The design and research notes are in [docs/design.md](docs/design.md).
 
