@@ -115,6 +115,23 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
   check(G.bigReward() > 2 * G.quickReward(), 'a question between waves pays much more');
   void p;
 }
+// Quick questions come from their own pool, so they don't repeat the between-wave questions; the pool never runs dry.
+{
+  for (const ch of CHAPTERS) {
+    check((ch.quick || []).length >= 3 && ch.quick.every((id) => QUIZ[id] && !ch.quiz.includes(id)), `${ch.id}: at least 3 quick questions of its own, apart from the between-wave ones`);
+    const G = createGame({ chapter: ch.id }); G.S.gold = 9999; { const s = G.suggest(); G.placeAt(s.x, s.z, "copy"); G.advance(4); } G.start();
+    const first = G.S.quickQueue.slice(0, ch.quick.length);
+    check(first.every((id) => ch.quick.includes(id)), `${ch.id}: a wave asks this chapter's quick questions first`);
+    check(createGame({ chapter: ch.id }).S.gold >= 200, `${ch.id}: starts with at least 200 gold`);
+    const seen = [];
+    for (let i = 0; i < 30; i++) { const q = G.quickQuestion(); if (!q) break; seen.push(q.id); G.answerQuick(q.id, q.a); }
+    check(seen.length === 30, `${ch.id}: quick questions keep coming (${seen.length})`);
+    const repeatsClose = seen.some((id, i) => seen.slice(Math.max(0, i - 4), i).includes(id));
+    check(!repeatsClose, `${ch.id}: a question answered right doesn't come back within the next 4`);
+  }
+  const ids = Object.keys(QUIZ); check(ids.length >= 70, `the game has ${ids.length} questions`);
+  check(Object.values(QUIZ).every((q) => q.opts.length === 3 && q.a >= 0 && q.a < 3 && q.why), 'every question has 3 options, an answer and a why');
+}
 console.log(`\nwave play time, all chapters: ${(total / 60).toFixed(1)} min`);
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall passed');
 process.exit(fails.length ? 1 : 0);

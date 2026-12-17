@@ -16,6 +16,7 @@ export const T = {
   range: 6.5, fire: 0.62,
   vaultRange: 7, vaultFire: 0.9, vaultDmg: 2.6,
   gadgetFloor: 0.08, // weapon towers can't take a visitor below this share of its health
+  startGold: 200,   // the least gold any chapter starts with
   jobRange: 7.5, jobFire: 1.1, jobShots: 6, jobDmg: 0.7, blast: 2.2,
   cronEvery: 8, cronShots: 2,
   beaconRange: 4.8, beaconSlow: 0.4,
@@ -27,12 +28,12 @@ export const T = {
 
 // stronger visitors are slower and pay more gold
 export const KINDS = {
-  walker: { hp: 3, speed: 2.7, reward: 6, mem: 128 },
-  runner: { hp: 2, speed: 4.0, reward: 5, mem: 128 },
-  chunky: { hp: 7, speed: 2.0, reward: 12, mem: 256 },
-  raider: { hp: 3, speed: 2.8, reward: 10, mem: 128 },  // throws a bomb at one of your app's towers
-  brute:  { hp: 12, speed: 1.4, reward: 30, mem: 256 }, // the slow mini-boss at the end of every wave
-  boss:   { hp: 30, speed: 1.3, reward: 60, mem: 256 },
+  walker: { hp: 3, speed: 2.1, reward: 6, mem: 128 },
+  runner: { hp: 2, speed: 3.6, reward: 5, mem: 128 },
+  chunky: { hp: 7, speed: 1.6, reward: 12, mem: 256 },
+  raider: { hp: 3, speed: 2.2, reward: 10, mem: 128 },  // throws a bomb at one of your app's towers
+  brute:  { hp: 12, speed: 1.15, reward: 30, mem: 256 }, // the slow mini-boss at the end of every wave
+  boss:   { hp: 30, speed: 1.05, reward: 60, mem: 256 },
 };
 // Weapon towers (game-only gadgets, not Kubernetes objects). They unlock as you earn gold in total.
 // They wear visitors down, but only your app's towers (and its Jobs) can finish serving one.
@@ -195,7 +196,7 @@ export function createGame(opts = {}) {
 
   // ---------- wave setup ----------
   function startChapter() {
-    S.gold = ch.gold;
+    S.gold = Math.max(T.startGold, ch.gold);   // every chapter starts with at least 200 gold
     for (let i = 0; i < (ch.startMachines || ['A']).length; i++) addMachine();
     if (ch.startWant) {
       S.plan = { on: true, want: ch.startWant, ver: ch.startVersion || 1, mem: 128, ready: false };
@@ -412,11 +413,19 @@ export function createGame(opts = {}) {
     return { right, why: q.why, answer: q.opts[q.a] };
   };
   // between waves a right answer pays big: a star, gold and a power-up
-  api.bigReward = () => 50 + 10 * ch.n;
+  api.bigReward = () => 80 + 15 * ch.n;
   // quick questions pop up during a wave: this chapter's questions first, then earlier chapters' for review
-  S.quickQueue = [...ch.quiz, ...CHAPTERS.filter((c) => c.n < ch.n).flatMap((c) => c.quiz)];
-  api.quickReward = () => 15 + 5 * ch.n;
-  api.quickQuestion = () => { if (S.phase !== 'wave') return null; const id = S.quickQueue[0]; return id ? { id, ...QUIZ[id] } : null; };
+  // (the big between-wave questions are kept apart, so the same question doesn't keep coming back)
+  const shuffled = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const earlier = CHAPTERS.filter((c) => c.n < ch.n);
+  S.quickQueue = [...shuffled(ch.quick || []), ...shuffled(earlier.flatMap((c) => [...(c.quick || []), ...c.quiz]))];
+  const refillQuick = () => {
+    const recent = new Set(S.asked.slice(-6).map((a) => a.id));
+    const all = [...(ch.quick || []), ...ch.quiz, ...earlier.flatMap((c) => [...(c.quick || []), ...c.quiz])];
+    S.quickQueue = shuffled(all.filter((id) => !recent.has(id)));
+  };
+  api.quickReward = () => 30 + 5 * ch.n;
+  api.quickQuestion = () => { if (S.phase !== 'wave') return null; if (!S.quickQueue.length) refillQuick(); const id = S.quickQueue[0]; return id ? { id, ...QUIZ[id] } : null; };
   api.answerQuick = (id, choice) => {
     const q = QUIZ[id]; if (!q) return null;
     S.quickQueue = S.quickQueue.filter((x) => x !== id);
@@ -582,7 +591,7 @@ export function createGame(opts = {}) {
       const s = S.spawnList.shift(); const k = KINDS[s.type];
       let hp = k.hp * hpScale * (wave().hp || 1) * (s.type === 'boss' ? 1 + 0.12 * ch.n : 1);
       const mem = s.type === 'boss' && ch.id === 'volcano' ? 512 : k.mem;
-      S.reqs.push({ id: S.nextId++, type: s.type, path: s.path, d: 0, hp, max: hp, speed: k.speed, mem, wob: rand() * 6 });
+      S.reqs.push({ id: S.nextId++, type: s.type, path: s.path, d: 0, hp, max: hp, speed: k.speed * (ch.walk || 1), mem, wob: rand() * 6 });
       ev('spawn', { type: s.type });
     }
     while (S.breaks.length && S.breaks[0] <= S.t) { S.breaks.shift(); breakOne(); }

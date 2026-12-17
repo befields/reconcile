@@ -241,7 +241,7 @@ function quickTick(dt) {
 }
 function askQuick() {
   const q = G.quickQuestion(); if (!q || !quickShown) return;
-  quickShown = null; $('#quickQ').classList.remove('on'); quickNext = 20;
+  quickShown = null; $("#quickQ").classList.remove("on"); quickNext = 15;
   quizCard(q, () => renderAll(), 'quick');
 }
 

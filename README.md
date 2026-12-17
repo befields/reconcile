@@ -32,7 +32,8 @@ No tech knowledge needed.
 - **Weapons:** ten more towers unlock as your total gold earned grows: Bolt, Goo (slows), Cannon (splash), Fire (burns), Frost (slows everyone near), Mortar (long range), Lightning (chains), Laser, Sniper and the Bomber drone that flies and drops bombs. Weapons need no machine room, upgrade to level 3 and can be sold. They wear visitors down, but only your app's towers serve them, so the Kubernetes lesson still decides each wave.
 - Raiders throw bombs that break towers; that's the only way a tower breaks. Every wave ends with a slow, tough mini-boss, and each chapter ends with a boss wave. Stronger visitors pay more gold.
 - Press **Start wave**. Visitors who reach the shop unhappy cost a heart. Lose all ten and the wave starts again, after a card that explains why.
-- During a wave, a ❓ **quick question** pops up now and then: answer it for gold (and a power-up every second right answer). A wrong answer shows why and comes back soon.
+- Every chapter starts with at least 200 gold. Only runners are fast; everyone else walks slowly.
+- During a wave, a ❓ **quick question** pops up now and then (70 questions in all): answer it for gold (and a power-up every second right answer). A wrong answer shows why and comes back soon.
 - The **big question** between waves gives a **star**, a big gold reward and a **power-up**. Spend stars on **upgrades** that last all game.
 - After the boss wave, pass the chapter's **knowledge check** (every question right; misses come back) to open the next chapter.
 - **Easy** runs the whole game slower with the same rules. **Booth mode** (`reconcile.html?booth`) opens every chapter and saves nothing.

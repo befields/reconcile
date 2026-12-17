@@ -57,6 +57,7 @@ export const CHAPTERS = [
         why: 'The lunch rush needs all 4 towers serving the whole time. Keep the plan at 4, and answer questions for stars to upgrade them.' },
     ],
     quiz: ['q-pod', 'q-deploy', 'q-controller', 'q-handsoff'],
+    quick: ['q-spec', 'q-status', 'q-loop', 'q-pod-direct'],
   },
   // ------------------------------------------------------------------ 2
   {
@@ -66,7 +67,7 @@ export const CHAPTERS = [
     paths: [[[-25, -12], [17, -12], [17, -3], [-17, -3], [-17, 6], [14, 6], [14, 13], [20, 13]]],
     gold: 80,
     waves: [
-      { id: 'room', hp: 2.9, title: 'Room to grow', tools: ['plan', 'machine'], hint: { want: 6 },
+      { id: 'room', hp: 3.25, title: 'Room to grow', tools: ['plan', 'machine'], hint: { want: 6 },
         learn: 'Copies need room on a machine. More copies need more machines.',
         card: ['A machine is a computer your copies run on. Machine 1 has room for 4.', 'Buy a new machine with the Buy a machine button.', 'Then set Towers I want to 6 and press Apply.'],
         word: ['machine', 'node', 'A node is a machine, real or virtual, that runs pods.'],
@@ -92,6 +93,7 @@ export const CHAPTERS = [
         why: 'There was not enough room. Buy more machines so all your towers fit, even when one machine is down.' },
     ],
     quiz: ['q-node', 'q-pending', 'q-nodedown', 'q-capacity'],
+    quick: ['q-node-virtual', 'q-evict-time', 'q-pending-why', 'q-rs-node'],
   },
   // ------------------------------------------------------------------ 3
   {
@@ -127,6 +129,7 @@ export const CHAPTERS = [
         why: 'The blizzard needed model 3 and enough towers. Change the model and the count in the plan, then Apply.' },
     ],
     quiz: ['q-rolling', 'q-maxun', 'q-scale-norollout', 'q-template'],
+    quick: ['q-maxsurge', 'q-scale-cmd', 'q-old-rs'],
   },
   // ------------------------------------------------------------------ 4
   {
@@ -136,13 +139,13 @@ export const CHAPTERS = [
     paths: [[[-25, -2], [-17, -2], [-17, -12], [-7, -12], [-7, 10], [3, 10], [3, -12], [13, -12], [13, 4], [21, 4]]],
     gold: 160, startMachines: ['A', 'B'], startWant: 7, startVersion: 2,
     waves: [
-      { id: 'stuck', hp: 3.85, title: 'A model that won\'t arrive', tools: ['plan', 'machine', 'version'], push: { t: 3, version: 9 }, hint: { version: 2 },
+      { id: 'stuck', hp: 4.35, title: 'A model that won\'t arrive', tools: ['plan', 'machine', 'version'], push: { t: 3, version: 9 }, hint: { version: 2 },
         learn: 'If a new model can\'t be downloaded, new copies get stuck. Roll back.',
         card: ['A teammate will set Model to 9 during this wave. Model 9 does not exist!', 'New towers will be stuck with a red X: "can\'t get that model".', 'Set Model back to 2 and press Apply. That is a rollback.'],
         word: ['can\'t download', 'ImagePullBackOff', 'If the image can\'t be pulled, the pod waits in ImagePullBackOff and the rollout stops making progress.'],
         groups: [g('walker', 30, 0.42), g('chunky', 8, 1.6, 4)],
         why: 'Model 9 does not exist, so new towers were stuck. Set Model back to 2 and Apply: a rollback.' },
-      { id: 'safe', hp: 2.9, title: 'The rollout protects you', tools: ['plan', 'machine', 'version'], push: { t: 2, version: 9 }, hint: { version: 2 },
+      { id: 'safe', hp: 3.05, title: 'The rollout protects you', tools: ['plan', 'machine', 'version'], push: { t: 2, version: 9 }, hint: { version: 2 },
         learn: 'A stuck rollout only takes down a few copies. Most keep serving.',
         card: ['Look closely this time: even with model 9 stuck, most towers keep serving.', 'The robot stops swapping when new copies don\'t come up.', 'Still, roll back fast: set Model to 2 and Apply.'],
         word: ['stalled rollout', 'progress deadline', 'A Deployment that stops making progress is reported as failing to progress.'],
@@ -156,10 +159,11 @@ export const CHAPTERS = [
         why: 'The bad model kept towers stuck. Roll back to a model that exists, then raise the plan.' },
     ],
     quiz: ['q-imagepull', 'q-rollback', 'q-stall', 'q-rolling'],
+    quick: ['q-undo-cmd', 'q-badimage-old', 'q-podname'],
   },
   // ------------------------------------------------------------------ 5
   {
-    id: 'volcano', n: 5, name: 'Ember Peak', topic: 'Memory',
+    id: 'volcano', n: 5, name: 'Ember Peak', topic: 'Memory', walk: 1.15,
     theme: 'volcano',
     learn: ['Each copy gets a memory limit in the plan.', 'A copy that uses more is stopped: out of memory (OOMKilled).', 'Copies that keep crashing wait longer and longer to restart.'],
     paths: [[[-25, -13], [-20, -13], [-20, 12], [19, 12], [19, -12], [-12, -12], [-12, 3], [4, 3]]],
@@ -185,6 +189,7 @@ export const CHAPTERS = [
         why: 'The Lava Golem needed 512 memory. Raise Memory to 512 and Apply before it arrives.' },
     ],
     quiz: ['q-oom', 'q-crashloop', 'q-limit-template', 'q-restart'],
+    quick: ['q-oom-who', 'q-backoff-cap', 'q-backoff-next'],
   },
   // ------------------------------------------------------------------ 6
   {
@@ -214,6 +219,7 @@ export const CHAPTERS = [
         why: 'Many towers were warming up and turning visitors away. Keep Wait until ready on, and keep spare room.' },
     ],
     quiz: ['q-readiness', 'q-noprobe', 'q-rollout-ready', 'q-probes'],
+    quick: ['q-ready-fail', 'q-get-cols', 'q-probe-traffic'],
   },
   // ------------------------------------------------------------------ 7
   {
@@ -243,6 +249,7 @@ export const CHAPTERS = [
         why: 'The parade came in bunches. Combine towers with CronJob bells and Job catapults at the corners.' },
     ],
     quiz: ['q-job', 'q-cronjob', 'q-job-done', 'q-workloads'],
+    quick: ['q-job-count', 'q-cron-makes', 'q-weekly'],
   },
   // ------------------------------------------------------------------ 8
   {
@@ -275,6 +282,7 @@ export const CHAPTERS = [
         why: 'The Wyrm\'s crowd got through. Turn on beacons, buy machines on both roads, and raise the plan.' },
     ],
     quiz: ['q-daemonset', 'q-daemon-new', 'q-daemon-use', 'q-node'],
+    quick: ['q-daemon-some', 'q-daemon-agent', 'q-daemon-count'],
   },
   // ------------------------------------------------------------------ 9
   {
@@ -304,6 +312,7 @@ export const CHAPTERS = [
         why: 'The Kraken needed more towers and vaults. Keep both plans high and buy room.' },
     ],
     quiz: ['q-statefulset', 'q-sts-order', 'q-sts-storage', 'q-deploy-forget'],
+    quick: ['q-sts-wait', 'q-sts-pv', 'q-sts-when'],
   },
   // ------------------------------------------------------------------ 10
   {
@@ -336,6 +345,7 @@ export const CHAPTERS = [
         why: 'The Royal Rush tests everything: roll back the bad model, raise memory, keep room, and let the autoscaler grow.' },
     ],
     quiz: ['q-hpa', 'q-hpa-down', 'q-hpa-room', 'q-desired'],
+    quick: ['q-hpa-math', 'q-hpa-math2', 'q-hpa-up'],
   },
 ];
 
@@ -379,6 +389,38 @@ export const QUIZ = {
   'q-hpa-down': { q: 'Why does the autoscaler scale down slowly?', a: 1, opts: ['It is broken', 'So it does not remove pods right before demand comes back', 'Nodes need to cool down'], why: 'A scale-down stabilization window (5 minutes by default) smooths out quick ups and downs.' },
   'q-hpa-room': { q: 'The autoscaler asks for 12 pods but there is room for 8. What happens?', a: 0, opts: ['4 pods wait as Pending until there is room', 'The autoscaler adds nodes by itself', 'The pods squeeze in anyway'], why: 'The HPA changes replicas. Pods still need room on nodes; without it they stay Pending.' },
   'q-desired': { q: 'What is the big idea of Kubernetes?', a: 1, opts: ['Fix every problem by hand quickly', 'Describe what you want, and controllers keep making it true', 'Never change anything'], why: 'You describe the desired state. Controllers keep moving the real state toward it.' },
+  'q-spec': { q: 'In a Kubernetes object, what is the spec?', a: 0, opts: ['What you want: the desired state', 'What is happening right now', 'A list of past errors'], why: 'An object\'s spec is its desired state. Its status is the current state.' },
+  'q-status': { q: 'What does an object\'s status show?', a: 1, opts: ['What you want', 'What is happening right now: the current state', 'Who created it'], why: 'The status is the current state. Controllers work to make it match the spec.' },
+  'q-loop': { q: 'What is a controller?', a: 2, opts: ['A person who watches the cluster', 'A kind of node', 'A control loop that moves the current state toward the desired state'], why: 'Controllers are control loops: each one keeps nudging the cluster toward the desired state.' },
+  'q-pod-direct': { q: 'Do you usually create pods one at a time, by hand?', a: 0, opts: ['No: a workload such as a Deployment creates them', 'Yes, always', 'Only on Mondays'], why: 'You rarely create single pods yourself. A workload resource, like a Deployment, creates and replaces them.' },
+  'q-node-virtual': { q: 'Can a node be a virtual machine?', a: 1, opts: ['No, only a physical server', 'Yes: a node may be a virtual or a physical machine', 'No, a node is a kind of pod'], why: 'A node may be a virtual or a physical machine. Pods run on nodes.' },
+  'q-evict-time': { q: 'By default, how long do pods stay on a node that stopped responding before they are evicted?', a: 2, opts: ['1 second', '1 hour', '5 minutes'], why: 'By default pods tolerate an unreachable or not-ready node for 300 seconds (5 minutes), then they are evicted and replaced.' },
+  'q-pending-why': { q: 'A pod is Pending. Which is a possible reason?', a: 0, opts: ['It is still waiting to be scheduled onto a node', 'It finished its work', 'It ran out of memory'], why: 'Pending covers the time a pod waits to be scheduled and for its containers to be set up.' },
+  'q-rs-node': { q: 'A node fails and a Deployment\'s pods on it are lost. Who replaces them?', a: 1, opts: ['You, by hand', 'The ReplicaSet, because the plan still wants them', 'Nobody'], why: 'A ReplicaSet replaces pods that are deleted or terminated for any reason, including node failure.' },
+  'q-maxsurge': { q: 'By default, how many extra pods may a rolling update add above the replicas you asked for?', a: 1, opts: ['None', 'Up to 25% (maxSurge)', 'Double the replicas'], why: 'maxSurge defaults to 25%, so a rollout may run a few extra pods while it swaps.' },
+  'q-scale-cmd': { q: 'Which command changes the number of replicas?', a: 0, opts: ['oc scale … --replicas=3', 'oc rollout undo', 'oc get nodes'], why: 'Scaling means changing replicas, for example with oc scale --replicas=3. It does not start a rollout.' },
+  'q-old-rs': { q: 'During a rolling update, what happens to the old ReplicaSet?', a: 2, opts: ['It is deleted at once', 'It keeps all its pods forever', 'It is scaled down step by step as the new one scales up'], why: 'A rolling update scales the new ReplicaSet up and the old one down gradually.' },
+  'q-undo-cmd': { q: 'Which command rolls a Deployment back to the earlier version?', a: 1, opts: ['kubectl delete pods', 'kubectl rollout undo', 'kubectl get nodes'], why: 'kubectl rollout undo restores the earlier pod template.' },
+  'q-badimage-old': { q: 'A rollout hits ImagePullBackOff. Are your old pods still serving?', a: 0, opts: ['Mostly yes: the rollout stops on its own', 'No, they were all removed first', 'Only the newest one'], why: 'With a bad image the rollout stops making progress, so most old pods keep serving until you roll back.' },
+  'q-podname': { q: 'What is in a Deployment pod\'s name?', a: 2, opts: ['A random animal', 'The node\'s name', 'The Deployment name and a hash of the pod template'], why: 'A Deployment\'s pods are named after their ReplicaSet: the Deployment name plus the pod-template-hash, and a short suffix.' },
+  'q-oom-who': { q: 'What enforces a container memory limit?', a: 1, opts: ['The visitors', 'The kernel, by killing the container (an OOM kill)', 'The image registry'], why: 'Memory limits are enforced by the kernel with OOM kills. The container shows OOMKilled.' },
+  'q-backoff-cap': { q: 'CrashLoopBackOff waits longer after each crash. What is the longest wait?', a: 2, opts: ['10 seconds', 'Forever', '5 minutes'], why: 'The restart back-off doubles (10 s, 20 s, 40 s…) and is capped at 5 minutes.' },
+  'q-backoff-next': { q: 'A container crashed and waited 10 s before restarting. It crashes again. How long is the next wait?', a: 0, opts: ['20 seconds', '10 seconds', '1 hour'], why: 'The back-off is exponential: 10 s, then 20 s, then 40 s, up to 5 minutes.' },
+  'q-ready-fail': { q: 'A running pod\'s readiness probe starts failing. What happens?', a: 1, opts: ['The node restarts', 'The pod is taken out of the Service\'s endpoints, so it gets no traffic', 'Nothing'], why: 'A failing readiness probe removes the pod from the Service\'s endpoints until it passes again.' },
+  'q-get-cols': { q: 'Which columns does kubectl get deployments show?', a: 2, opts: ['NAME, COLOR, SIZE', 'CPU, DISK, FAN', 'READY, UP-TO-DATE, AVAILABLE'], why: 'kubectl get deployments prints READY, UP-TO-DATE and AVAILABLE (with NAME and AGE).' },
+  'q-probe-traffic': { q: 'Which probe decides whether a pod gets traffic?', a: 0, opts: ['The readiness probe', 'The memory probe', 'The node probe'], why: 'Only pods whose readiness probe passes receive traffic.' },
+  'q-job-count': { q: 'A Job needs 3 successful completions. When is it complete?', a: 1, opts: ['As soon as one pod starts', 'When 3 of its pods have completed successfully', 'Never'], why: 'A Job runs pods until the set number complete successfully. Then the Job is complete.' },
+  'q-cron-makes': { q: 'A CronJob runs a backup every night. What does it create each night?', a: 0, opts: ['A Job', 'A new node', 'A Deployment'], why: 'A CronJob creates Jobs on a repeating schedule.' },
+  'q-weekly': { q: 'You need a report built every Monday morning. Which fits best?', a: 2, opts: ['A Deployment', 'A DaemonSet', 'A CronJob'], why: 'A CronJob creates a Job on a repeating schedule, such as every Monday.' },
+  'q-daemon-some': { q: 'Must a DaemonSet run on every single node?', a: 1, opts: ['Yes, always every node', 'No: all nodes, or only some that you choose', 'No, only on one node'], why: 'A DaemonSet ensures that all, or some, nodes run a copy of a pod.' },
+  'q-daemon-agent': { q: 'You want a monitoring agent on every node. Which fits best?', a: 0, opts: ['A DaemonSet', 'A Job', 'A StatefulSet'], why: 'A monitoring agent on every node is a typical DaemonSet.' },
+  'q-daemon-count': { q: 'A cluster has 5 nodes and a DaemonSet for all of them. How many of its pods run?', a: 2, opts: ['1', '10', '5: one on each node'], why: 'A DaemonSet runs one copy of its pod on each node it targets.' },
+  'q-sts-wait': { q: 'By default, when does a StatefulSet create pod name-1?', a: 1, opts: ['At the same moment as name-0', 'After name-0 is Running and Ready', 'Only when you ask by hand'], why: 'By default StatefulSet pods are created in order, each waiting until the one before is Running and Ready.' },
+  'q-sts-pv': { q: 'A StatefulSet pod is deleted. Is its PersistentVolume deleted too?', a: 0, opts: ['No: the storage stays for the replacement pod', 'Yes, always', 'Only on weekends'], why: 'A StatefulSet\'s PersistentVolumes are not deleted with the pod. The replacement mounts the same claim again.' },
+  'q-sts-when': { q: 'Your app needs no stable name and no storage of its own. Which fits better?', a: 2, opts: ['A StatefulSet', 'A DaemonSet', 'A Deployment'], why: 'If you don\'t need a stable identity, a Deployment\'s stateless replicas fit better.' },
+  'q-hpa-math': { q: '4 pods run at 100% CPU and the target is 50%. How many replicas does the autoscaler want?', a: 1, opts: ['4', '8', '2'], why: 'desired = ceil(current × current metric ÷ target) = ceil(4 × 100 ÷ 50) = 8.' },
+  'q-hpa-math2': { q: '6 pods run at 30% CPU and the target is 60%. How many replicas does the autoscaler want?', a: 0, opts: ['3', '6', '12'], why: 'desired = ceil(6 × 30 ÷ 60) = 3.' },
+  'q-hpa-up': { q: 'By default, does the autoscaler wait before scaling up?', a: 2, opts: ['Yes, 5 minutes', 'Yes, 1 hour', 'No: scale-up has no waiting window by default'], why: 'By default scale-up has no stabilization window; only scale-down waits (5 minutes).' },
 };
 
 export const UPGRADES = [
