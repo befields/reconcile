@@ -14,3 +14,4 @@
 10027	IGNORE	(Suspicious comments: matches plain English words such as select, from, where and later in code comments)
 10055	IGNORE	(CSP directives: frame-ancestors only works as a host header; single-file games need inline styles, and inline scripts unless the build hashes them, as the arcade page does)
 10099	IGNORE	(Java source disclosure: false positive on minified JavaScript such as three.js)
+10096	IGNORE	(Unix timestamp disclosure: false positive on 1831565813, the seeded random-number generator's constant)
