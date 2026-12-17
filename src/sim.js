@@ -18,7 +18,8 @@ export const T = {
   jobRange: 7.5, jobFire: 1.1, jobShots: 6, jobDmg: 0.7, blast: 2.2,
   cronEvery: 8, cronShots: 2,
   beaconRange: 4.8, beaconSlow: 0.4,
-  costTower: 40, costMachine: 50, costMachineStep: 30, costJob: 30, costBell: 60,
+  costTower: 40, // every tower runs on a machine; each machine has room for MACHINE_ROOM
+  costMachine: 50, costMachineStep: 30, costJob: 30, costBell: 60,
   hpaEvery: 1.5, hpaTarget: 2.5, hpaDown: 6, // scale-down window (real default: 5 minutes)
   heartsNormal: 10,
 };
@@ -38,7 +39,9 @@ export const POWERS = [
   { id: 'golden', name: 'Golden hour', desc: 'Double gold for 10 seconds.', secs: 10 },
 ];
 export const MEM_STEPS = [128, 256, 512];
-export const SPOT_OFFSETS = [[-1.5, -1.4], [1.5, -1.4], [-1.5, 1.4], [1.5, 1.4]];
+// where towers may go: anywhere on the island that is off the road but close enough to reach it
+export const PLACE = { minX: -29.5, maxX: 29.5, minZ: -16, maxZ: 18.5, road: 1.7, near: 9, gap: 2.0, ends: 3.6 };
+export const MACHINE_ROOM = 4; // towers each machine has room for
 export const HP_SCALE = { meadow: 1, canyon: 1, snow: 1.15, swamp: 1.8, volcano: 2.2, autumn: 2.3, harbor: 2.4, caves: 2.5, sky: 2.6, keep: 2.6 };
 
 function rng(seed) {
@@ -75,6 +78,7 @@ export function createGame(opts = {}) {
     daemon: { on: false },
     auto: { on: false, min: 4, max: 10, draftOn: false, draftMin: 4, draftMax: 10, acc: 0, recs: [] },
     stars: opts.stars ?? 0, ups: Object.assign({ dmg: 0, range: 0, rate: 0, blast: 0, slow: 0, coins: 0 }, opts.ups || {}),
+    spots: [], nextSpot: 1,
     nextId: 1, bought: 0, loopAcc: 0, pending: 0, vaultPending: 0,
     misses: [], results: [], waveLeaks: 0, served: 0, events: [],
     snapshot: null, handTaps: 0, quizQueue: ch.quiz.slice(), quizDone: false, asked: [],
@@ -87,47 +91,96 @@ export function createGame(opts = {}) {
   const memOn = () => !!(ch.memory || wave().memory);
   const warmOn = () => !!ch.warm || (ch.id === 'keep' && wave().boss);
 
-  // ---------- machines and spots ----------
-  function addMachine(id) {
-    const sd = ch.sites.find((s) => s.id === id);
+  // ---------- machines, spots and placement ----------
+  // A machine (node) is room for MACHINE_ROOM towers. A spot is a place on the map where one tower stands.
+  const segs = paths.flatMap((p) => p.seg);
+  const roadDist = (x, z) => {
+    let best = 1e9;
+    for (const g of segs) { const dx = g.x1 - g.x0, dz = g.z1 - g.z0, L = dx * dx + dz * dz; let f = ((x - g.x0) * dx + (z - g.z0) * dz) / L; f = Math.max(0, Math.min(1, f)); best = Math.min(best, Math.hypot(x - (g.x0 + dx * f), z - (g.z0 + dz * f))); }
+    return best;
+  };
+  const endPts = paths.flatMap((p) => [p.points[0], p.points[p.points.length - 1]]);
+  const groundOk = (x, z) => x >= PLACE.minX && x <= PLACE.maxX && z >= PLACE.minZ && z <= PLACE.maxZ
+    && endPts.every(([ex, ez]) => Math.hypot(x - ex, z - ez) > PLACE.ends) && (() => { const d = roadDist(x, z); return d >= PLACE.road && d <= PLACE.near; })();
+  const clearOf = (x, z) => S.spots.every((p) => Math.hypot(p.x - x, p.z - z) >= PLACE.gap);
+  // good places for the robot to build, best road coverage first
+  const cover = (x, z) => { let c = 0; for (const p of paths) for (let d = 0; d < p.len; d += 0.5) { const q = p.at(d); if ((q.x - x) ** 2 + (q.z - z) ** 2 <= T.range * T.range) c++; } return c; };
+  let goodSpots = null;
+  const candidates = () => {
+    if (!goodSpots) {
+      goodSpots = [];
+      for (let x = PLACE.minX; x <= PLACE.maxX; x += 1) for (let z = PLACE.minZ; z <= PLACE.maxZ; z += 1) if (groundOk(x, z)) goodSpots.push({ x, z, c: cover(x, z) });
+      goodSpots.sort((a, b) => b.c - a.c);
+    }
+    return goodSpots;
+  };
+
+  // the best free place, spreading towers out a little so they don't all bunch in one corner
+  function bestFree() {
+    let best = null, bs = -1;
+    for (const q of candidates()) {
+      if (q.c <= bs) break;
+      if (!clearOf(q.x, q.z)) continue;
+      const near = S.spots.filter((p) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 20).length;
+      const sc = q.c * (1 - 0.15 * Math.min(4, near));
+      if (sc > bs) { bs = sc; best = q; }
+    }
+    return best;
+  }
+  function addMachine() {
     const n = S.machines.length + 1;
-    const m = { id, x: sd.x, z: sd.z, name: `Machine ${n}`, down: false, spots: SPOT_OFFSETS.map(([dx, dz], i) => ({ id: `${id}${i}`, x: sd.x + dx, z: sd.z + dz, machine: id })) };
+    const m = { id: `M${n}`, name: `Machine ${n}`, n, down: false };
     S.machines.push(m);
-    ev('machine', { id });
+    ev('machine', { id: m.id });
     return m;
   }
-  const allSpots = () => S.machines.flatMap((m) => m.spots);
-  const spotById = (id) => allSpots().find((s) => s.id === id);
-  const machineOf = (spotId) => S.machines.find((m) => m.spots.some((s) => s.id === spotId));
+  const spotById = (id) => S.spots.find((p) => p.id === id);
   const towerOn = (spotId) => S.towers.find((t) => t.spot === spotId && t.state !== 'gone');
   const copies = () => S.towers.filter((t) => t.kind === 'copy' && t.state !== 'gone' && t.state !== 'broken');
   const vaults = () => S.towers.filter((t) => t.kind === 'vault' && t.state !== 'gone' && t.state !== 'broken');
   const isAvail = (t) => t.state === 'up';
   const tplKey = (o) => `${o.ver}|${memOn() ? o.mem : '-'}|${o.ready ? 1 : 0}`;
-
+  // towers that take room on a machine (beacons are small helpers and take none in this game)
+  const usedOn = (m) => S.towers.filter((t) => t.machine === m.id && t.kind !== 'beacon' && t.state !== 'gone').length;
+  // the working machine with the most free room
+  function machineWithRoom() {
+    const o = S.machines.filter((m) => !m.down && usedOn(m) < MACHINE_ROOM).sort((a, b) => usedOn(a) - usedOn(b) || a.n - b.n);
+    return o[0] || null;
+  }
+  const roomLeft = () => S.machines.filter((m) => !m.down).reduce((a, m) => a + MACHINE_ROOM - usedOn(m), 0);
+  function addSpot(x, z, by) { const sp = { id: `P${S.nextSpot++}`, x, z, by }; S.spots.push(sp); return sp; }
+  // a spot for the robot: a free spot the player marked, else the best free place near the road
+  function freeSpot() {
+    const mine = S.spots.find((p) => p.by === 'player' && !towerOn(p.id));
+    if (mine) return mine.id;
+    const c = bestFree();
+    return c ? addSpot(c.x, c.z, 'robot').id : null;
+  }
   function newTower(kind, spotId, extra = {}) {
     const sp = spotId ? spotById(spotId) : null;
-    const t = { id: S.nextId++, kind, spot: spotId, x: sp ? sp.x : extra.x, z: sp ? sp.z : extra.z, machine: sp ? sp.machine : extra.machine,
+    const t = { id: S.nextId++, kind, spot: spotId, x: sp ? sp.x : extra.x, z: sp ? sp.z : extra.z, machine: null,
       state: 'building', t: 0, cd: 0, ver: S.plan.ver, mem: S.plan.mem, ready: S.plan.ready, tpl: tplKey(S.plan), restarts: 0, ...extra };
     S.towers.push(t);
     ev('build', { id: t.id, kind });
     return t;
   }
-  // a free stone circle on the working machine with the fewest towers
-  function freeSpot() {
-    const o = S.machines.filter((m) => !m.down).map((m) => ({ m, n: m.spots.filter((s) => towerOn(s.id)).length, open: m.spots.filter((s) => !towerOn(s.id)) }))
-      .filter((x) => x.open.length).sort((a, b) => a.n - b.n);
-    return o.length ? o[0].open[0].id : null;
+  // a tower the robot (or you) puts up: needs room on a machine and a spot
+  function placeTower(kind, extra = {}) {
+    const m = machineWithRoom(); if (!m) return null;
+    const sp = freeSpot(); if (!sp) return null;
+    return newTower(kind, sp, { machine: m.id, ...extra });
   }
+  // robot spots with nothing on them are cleared away
+  const tidySpots = () => { S.spots = S.spots.filter((p) => p.by === 'player' || towerOn(p.id)); };
 
   // ---------- wave setup ----------
   function startChapter() {
     S.gold = ch.gold;
-    (ch.startMachines || ['A']).forEach(addMachine);
+    for (let i = 0; i < (ch.startMachines || ['A']).length; i++) addMachine();
     if (ch.startWant) {
       S.plan = { on: true, want: ch.startWant, ver: ch.startVersion || 1, mem: 128, ready: false };
       S.draft = { ...S.plan };
-      for (let i = 0; i < ch.startWant; i++) { const sp = freeSpot(); if (!sp) break; const t = newTower('copy', sp, { by: 'robot' }); t.state = 'up'; }
+      for (let i = 0; i < ch.startWant; i++) { const t = placeTower('copy', { by: 'robot' }); if (!t) break; t.state = 'up'; }
     }
   }
 
@@ -137,6 +190,7 @@ export function createGame(opts = {}) {
     S.maxHearts = T.heartsNormal;
     S.hearts = S.maxHearts;
     S.towers = S.towers.filter((t) => t.state !== 'gone' && t.state !== 'done' && !(t.state === 'broken' && t.by !== 'hand'));
+    tidySpots();
     S.machines.forEach((m) => { m.down = false; });
     S.towers.forEach((t) => { if (t.state === 'lost') t.state = 'up'; if (t.kind === 'bell') { t.cronT = 2; t.shots = 0; } });
     if (has('plan') && !S.plan.on) {
@@ -162,9 +216,9 @@ export function createGame(opts = {}) {
     S.downs = (w.nodeDown || []).map((d) => ({ ...d }));
     S.push = w.push ? { ...w.push } : null;
     S.snapshot = JSON.stringify({
-      gold: S.gold, bought: S.bought, machines: S.machines.map((m) => m.id), plan: S.plan, draft: S.draft, vault: S.vault, vaultStore: S.vaultStore, daemon: S.daemon,
+      gold: S.gold, bought: S.bought, machines: S.machines.length, spots: S.spots, nextSpot: S.nextSpot, plan: S.plan, draft: S.draft, vault: S.vault, vaultStore: S.vaultStore, daemon: S.daemon,
       auto: { on: S.auto.on, min: S.auto.min, max: S.auto.max },
-      towers: S.towers.filter((t) => t.kind !== 'beacon' && t.state !== 'broken').map((t) => ({ kind: t.kind, spot: t.spot, ver: t.ver, mem: t.mem, ready: t.ready, tpl: t.tpl, by: t.by, ord: t.ord, name: t.name, shots: t.shots, cronT: t.cronT })),
+      towers: S.towers.filter((t) => t.kind !== 'beacon' && t.state !== 'broken').map((t) => ({ kind: t.kind, spot: t.spot, machine: t.machine, x: t.x, z: t.z, ver: t.ver, mem: t.mem, ready: t.ready, tpl: t.tpl, by: t.by, ord: t.ord, name: t.name, shots: t.shots, cronT: t.cronT })),
     });
     ev('wave-ready', { wi: S.wi });
   }
@@ -173,8 +227,10 @@ export function createGame(opts = {}) {
     const s = JSON.parse(S.snapshot);
     S.gold = s.gold; S.bought = s.bought; S.plan = s.plan; S.draft = s.draft; S.vault = s.vault; S.vaultStore = s.vaultStore; S.daemon = s.daemon;
     Object.assign(S.auto, s.auto, { draftOn: s.auto.on, draftMin: s.auto.min, draftMax: s.auto.max, recs: [] });
-    S.machines = []; s.machines.forEach((id) => addMachine(id));
-    S.towers = s.towers.map((t) => { const sp = spotById(t.spot); return { id: S.nextId++, ...t, x: sp.x, z: sp.z, machine: sp.machine, state: 'up', t: 0, cd: 0, restarts: 0 }; });
+    S.machines = []; for (let i = 0; i < s.machines; i++) addMachine();
+    S.spots = s.spots; S.nextSpot = s.nextSpot;
+    S.towers = s.towers.map((t) => ({ id: S.nextId++, ...t, state: 'up', t: 0, cd: 0, restarts: 0 }));
+    tidySpots();
     ev('reset');
   }
 
@@ -185,45 +241,60 @@ export function createGame(opts = {}) {
   api.has = has;
   api.memOn = memOn;
 
-  // Tap a stone circle (or the tower on it). `kind` is what the player has selected to place.
-  api.tapSpot = (spotId, kind = 'copy') => {
-    if (S.phase === 'won' || S.phase === 'lost' || S.phase === 'done') return { ok: false };
-    const sp = spotById(spotId);
-    if (!sp) return { ok: false };
-    const m = machineOf(spotId);
-    const t = towerOn(spotId);
+  const over = () => S.phase === 'won' || S.phase === 'lost' || S.phase === 'done';
+  const costOf = (kind) => (kind === 'job' ? T.costJob : kind === 'bell' ? T.costBell : T.costTower);
+  // can a new tower go here? (on the island, off the road, near enough to reach it, not on another tower)
+  api.canPlace = (x, z) => groundOk(x, z) && clearOf(x, z);
+  api.roomLeft = roomLeft;
+  api.roadDist = roadDist;
+  // the place the robot would build next (for test players and hints)
+  api.suggest = () => { const c = bestFree(); return c ? { x: c.x, z: c.z } : null; };
+
+  // Tap empty ground. `kind` is what the player has selected: a tower (a copy), a Job catapult or a CronJob bell.
+  // With the plan on, towers come from the plan: tapping ground with a tower selected marks a spot where the robot may build.
+  api.placeAt = (x, z, kind = 'copy') => {
+    if (over()) return { ok: false };
+    if (!api.canPlace(x, z)) return { ok: false, reason: 'blocked' };
     if (kind === 'job' || kind === 'bell') {
       if (!has(kind === 'job' ? 'job' : 'cron')) return { ok: false, reason: 'locked' };
-      if (t || m.down) return { ok: false, reason: 'taken' };
-      const cost = kind === 'job' ? T.costJob : T.costBell;
-      if (S.gold < cost) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
-      S.gold -= cost;
-      newTower(kind, spotId, kind === 'job' ? { shots: T.jobShots } : { cronT: 2, shots: 0 });
-      return { ok: true };
+    } else if (!api.canHand()) {
+      if (!S.plan.on) return { ok: false, reason: 'locked' };
+      if (S.spots.filter((p) => p.by === 'player' && !towerOn(p.id)).length >= 6) return { ok: false, reason: 'marks' };
+      addSpot(x, z, 'player'); S.loopAcc = T.loop; ev('mark', {});
+      return { ok: true, mark: true };
     }
-    if (!api.canHand()) {
-      S.handTaps++;
-      ev('hands-off', { spot: spotId, tower: !!t });
-      return { ok: false, reason: 'hands-off' };
-    }
-    if (t && t.state !== 'broken') return { ok: false, reason: 'taken' };
+    const cost = costOf(kind);
+    if (S.gold < cost) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
+    const m = machineWithRoom();
+    if (!m) { ev('no-room'); return { ok: false, reason: 'room' }; }
+    S.gold -= cost;
+    const sp = addSpot(x, z, 'player');
+    newTower(kind, sp.id, kind === 'job' ? { shots: T.jobShots, machine: m.id } : kind === 'bell' ? { cronT: 2, shots: 0, machine: m.id } : { by: 'hand', machine: m.id });
+    return { ok: true };
+  };
+  // Tap a spot or the tower on it.
+  api.tapSpot = (spotId) => {
+    if (over()) return { ok: false };
+    const sp = spotById(spotId); if (!sp) return { ok: false };
+    const t = towerOn(spotId);
+    if (!t) { if (sp.by === 'player' && S.plan.on && !api.canHand()) { S.spots = S.spots.filter((p) => p !== sp); return { ok: true, unmark: true }; } return { ok: false }; }
+    if (t.kind === 'copy' && !api.canHand()) { S.handTaps++; ev('hands-off', { spot: spotId, tower: true }); return { ok: false, reason: 'hands-off' }; }
+    if (t.state !== 'broken' || t.kind !== 'copy') return { ok: false, reason: 'taken' };
     if (S.gold < T.costTower) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
-    if (t) S.towers = S.towers.filter((x) => x !== t);
     S.gold -= T.costTower;
-    newTower('copy', spotId, { by: 'hand' });
+    S.towers = S.towers.filter((x) => x !== t);
+    newTower('copy', spotId, { by: 'hand', machine: t.machine });
     return { ok: true };
   };
 
   // each extra machine in a chapter costs a bit more
   api.machineCost = () => T.costMachine + T.costMachineStep * S.bought;
-  api.buyMachine = (siteId) => {
+  api.buyMachine = () => {
     if (!api.canMachine()) return { ok: false, reason: 'locked' };
-    if (!ch.sites.some((s) => s.id === siteId)) return { ok: false };
-    if (S.machines.some((m) => m.id === siteId)) return { ok: false, reason: 'owned' };
     const cost = api.machineCost();
     if (S.gold < cost) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
     S.gold -= cost; S.bought++;
-    addMachine(siteId);
+    addMachine();
     S.loopAcc = T.loop;
     return { ok: true };
   };
@@ -329,7 +400,7 @@ export function createGame(opts = {}) {
     const fresh = all.filter((t) => t.tpl === key), old = all.filter((t) => t.tpl !== key);
     const surge = Math.ceil(want * 0.25), unav = Math.floor(want * 0.25);
     let pend = 0;
-    const create = (n) => { for (let i = 0; i < n; i++) { const sp = freeSpot(); if (!sp) { pend += n - i; break; } newTower('copy', sp, { by: 'robot' }); } };
+    const create = (n) => { for (let i = 0; i < n; i++) { if (!placeTower('copy', { by: 'robot' })) { pend += n - i; break; } } };
     const remove = (list) => list.forEach((t) => { t.state = 'gone'; ev('remove', { id: t.id }); });
     if (!old.length) {
       if (fresh.length < want) create(want - fresh.length);
@@ -362,9 +433,7 @@ export function createGame(opts = {}) {
     for (let o = 0; o < want; o++) {
       const t = live.find((x) => x.ord === o);
       if (t) { if (!isAvail(t)) return; continue; }
-      const sp = freeSpot();
-      if (!sp) { S.vaultPending = want - o; return; }
-      newTower('vault', sp, { ord: o, name: `vault-${o}` });
+      if (!placeTower('vault', { ord: o, name: `vault-${o}` })) { S.vaultPending = want - o; return; }
       if (!(S.vaultStore[o] >= 0)) S.vaultStore[o] = 0;
       return;
     }
@@ -373,7 +442,7 @@ export function createGame(opts = {}) {
   function daemonController() {
     for (const m of S.machines) {
       const b = S.towers.find((t) => t.kind === 'beacon' && t.machine === m.id && t.state !== 'gone');
-      if (S.daemon.on && !m.down && !b) newTower('beacon', null, { x: m.x, z: m.z, machine: m.id });
+      if (S.daemon.on && !m.down && !b) { const sp = freeSpot(); if (sp) newTower('beacon', sp, { machine: m.id }); }
       if (b && (!S.daemon.on || m.down)) b.state = 'gone';
     }
   }
@@ -427,6 +496,7 @@ export function createGame(opts = {}) {
       else if (t.state === 'done' && t.t >= 1) t.state = 'gone';
     }
     S.towers = S.towers.filter((t) => t.state !== 'gone');
+    tidySpots();
     if (live) autoscaler(dt);
     S.loopAcc += dt;
     if (S.loopAcc >= T.loop) { S.loopAcc = 0; deploymentController(); if (has('vault') || S.vault.want) vaultController(); daemonController(); }
@@ -446,7 +516,7 @@ export function createGame(opts = {}) {
     for (const d of S.downs) {
       if (!d.done && d.t <= S.t) {
         d.done = true;
-        const cand = S.machines.filter((m) => !m.down).sort((a, b) => S.towers.filter((t) => t.machine === b.id).length - S.towers.filter((t) => t.machine === a.id).length);
+        const cand = S.machines.filter((m) => !m.down).sort((a, b) => usedOn(b) - usedOn(a));
         if (cand.length) {
           const m = cand[0]; m.down = true; d.m = m.id;
           S.towers.forEach((t) => { if (t.machine === m.id && t.state !== 'gone') { if (t.kind === 'beacon') t.state = 'gone'; else { t.state = 'lost'; t.t = 0; } } });
@@ -534,7 +604,8 @@ export function createGame(opts = {}) {
   api.S = S;
   api.ch = ch;
   api.wave = wave;
-  api.spots = allSpots;
+  api.spots = () => S.spots;
+  api.machineWithRoom = machineWithRoom;
   api.towerOn = towerOn;
   api.copies = copies;
   api.vaults = vaults;

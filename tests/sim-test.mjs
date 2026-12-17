@@ -15,7 +15,7 @@ for (const ch of CHAPTERS) ch.waves.forEach((w, wi) => {
 const SKIP = { 'meadow/break': 'rebuild', 'meadow/plan': 'plan', 'canyon/room': 'machine', 'snow/v2': 'version', 'snow/live': 'version', 'swamp/stuck': 'version', 'swamp/safe': 'version', 'swamp/boss': 'version', 'volcano/oom': 'memory', 'volcano/loop': 'memory', 'volcano/boss': 'memory', 'autumn/cold': 'ready', 'harbor/job': 'job', 'caves/beacon': 'daemon' };
 for (const [k, skip] of Object.entries(SKIP)) {
   const [id, wid] = k.split('/'); const ch = CHAPTERS.find((c) => c.id === id); const wi = ch.waves.findIndex((w) => w.id === wid);
-  const r = playWave(id, wi, skip === 'machine' ? 4 : NEED[id][wi], ch.waves[wi].hp, skip);
+  const r = playWave(id, wi, NEED[id][wi], ch.waves[wi].hp, skip);
   check(!r.won, `${k}: leaving out "${skip}" loses the wave`);
 }
 // 3. Wave play time per chapter stays short (a chapter is about 5 minutes with reading).
@@ -44,12 +44,26 @@ for (const ch of CHAPTERS) check(ch.quiz.every((id) => QUIZ[id] && QUIZ[id].why 
 // 6. Hands off: once the robot runs the plan, tapping a tower by hand doesn't build and says why.
 {
   const G = createGame({ chapter: 'meadow' });
-  const sp = G.spots()[0].id;
   check(G.start().ok === false, 'wave 1 waits until you build a tower');
-  check(G.tapSpot(sp).ok, 'wave 1: you build a tower by hand');
+  { const rp = G.S.paths[0].at(12); check(G.placeAt(rp.x, rp.z, 'copy').reason === 'blocked', 'you cannot build on the road'); }
+  const p = G.suggest();
+  check(G.placeAt(p.x, p.z, 'copy').ok && G.copies().length === 1, 'wave 1: you build a tower by hand anywhere next to the road');
+  check(G.placeAt(p.x + 0.5, p.z, 'copy').reason === 'blocked', 'you cannot build on top of another tower');
+  check(G.placeAt(-29, 18, 'copy').reason === 'blocked', 'you cannot build far from the road');
   while (!G.has('plan')) { G.S.phase = 'won'; G.next(); }
-  const r = G.tapSpot(G.spots()[3].id);
-  check(r.reason === 'hands-off' && G.S.events.some((e) => e.type === 'hands-off'), 'with the plan on, a hand tap is refused with a hands-off event');
+  const r = G.tapSpot(G.copies()[0].spot);
+  check(r.reason === 'hands-off' && G.S.events.some((e) => e.type === 'hands-off'), 'with the plan on, tapping a tower by hand is refused with a hands-off event');
+  const q = G.suggest(); const m = G.placeAt(q.x, q.z, 'copy');
+  G.setDraft('want', G.S.plan.want + 1); G.apply(); G.advance(3);
+  check(m.mark && G.towerOn(G.spots().find((s) => s.by === 'player' && Math.hypot(s.x - q.x, s.z - q.z) < 0.01).id), 'with the plan on, a spot you mark is where the robot builds next');
+}
+// Machines are room: 4 towers each; with no room, the robot's extra copies wait as Pending.
+{
+  const G = createGame({ chapter: 'canyon' }); const S = G.S;
+  G.setDraft('want', S.machines.length * 4 + 3); G.apply(); G.advance(3);
+  check(S.pending === 3 && G.copies().length === S.machines.length * 4, `no room: 3 copies wait as Pending (${S.pending})`);
+  S.gold = 999; G.buyMachine(); G.advance(3);
+  check(S.pending === 0, 'a new machine gives them room');
 }
 // 7. Versions 7 to 9 don't exist; towers asking for them can't start.
 check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');

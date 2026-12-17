@@ -1,13 +1,14 @@
 // Reconcile: the game screen. Rules are in sim.js, the 3D world in scene.js, chapters and questions in chapters.js.
 import { createGame, CHAPTERS, QUIZ, UPGRADES, POWERS, T, KINDS, versionExists } from './sim.js';
 import { createScene } from './scene.js';
+import { createAudio } from './sound.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const STORE = 'reconcile-v3';
 // booth mode (add ?booth to the address): every chapter is open, nothing is saved, each visitor starts fresh
 const BOOTH = /[?&#]booth\b/.test(location.search + location.hash);
-const SAVE = Object.assign({ theme: 'light', motion: true, easy: false, stars: 0, ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
+const SAVE = Object.assign({ theme: 'light', motion: true, sound: true, easy: false, stars: 0, ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
 const save = () => { if (BOOTH) return; try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch (e) {} };
 // Easy slows the whole game down evenly: same rules and same balance, more time to read and react
 const EASY_SPEED = 0.6;
@@ -31,6 +32,17 @@ const KIND_INFO = {
   walker: ['Walker', '#5aa9ff'], runner: ['Runner (fast)', '#ffa13d'], chunky: ['Chunky (heavy order)', '#b26bff'], boss: ['Boss', '#ff5470'],
 };
 
+// ---------------------------------------------------------------- sound
+const AUDIO = createAudio();
+AUDIO.setOn(SAVE.sound !== false);
+const SFX = (n) => AUDIO.sfx(n);
+// browsers only allow sound after the player touches the page
+['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => AUDIO.init(), { capture: true }));
+function toggleSound() {
+  SAVE.sound = !AUDIO.isOn(); AUDIO.setOn(SAVE.sound); save();
+  const b = $('#bSound'); b.textContent = SAVE.sound ? '🔊' : '🔇'; b.setAttribute('aria-label', SAVE.sound ? 'Sound on' : 'Sound off');
+}
+
 // ---------------------------------------------------------------- setup
 const canvas = $('#board');
 let V;
@@ -38,19 +50,22 @@ try { V = createScene(canvas); } catch (e) { $('#nogl').style.display = 'flex'; 
 document.documentElement.dataset.theme = SAVE.theme;
 V.setNight(SAVE.theme === 'dark'); V.setMotion(!reduceMotion()); V.setTilt(!reduceMotion());
 
-let G = null, chIndex = 0, speed = 1, paused = false, modal = null, placeKind = 'copy', cursorIdx = -1, hover = null, lastEvents = [];
+let G = null, chIndex = 0, speed = 1, paused = false, modal = null, placeKind = 'copy', hover = null, lastEvents = [];
 let shownHandsOff = false, quizAsked = false, wrongStreak = 0;
 const toasts = [];
 
+let playing = false; // a chapter has been picked and is in progress
 function startChapter(i, opts = {}) {
   chIndex = i;
+  playing = !opts.quiet;
   const ch = CHAPTERS[i];
   G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, seed: 7 });
   V.loadChapter(ch);
+  AUDIO.chapter(ch.n, ['swamp', 'volcano', 'caves'].includes(ch.id));
   V.setNight(SAVE.theme === 'dark');
   const th = V.theme();
   document.body.style.background = `linear-gradient(180deg, ${th.dark || SAVE.theme === 'dark' ? '#0d1530' : th.sky[0]}, ${th.dark || SAVE.theme === 'dark' ? '#24305a' : th.sky[1]})`;
-  placeKind = 'copy'; cursorIdx = -1; shownHandsOff = false; quizAsked = false;
+  placeKind = 'copy'; kc = null; shownHandsOff = false; quizAsked = false;
   $('#chName').textContent = `· Chapter ${ch.n}: ${ch.name}`;
   closeModal();
   if (!opts.quiet) chapterIntro();
@@ -73,6 +88,7 @@ function frame(now) {
     V.sync(G, running ? dt * speed : 0, time, events);
     pollPad();
     if (running) renderLive();
+    AUDIO.setLevel(G.S.phase === 'wave' ? (G.wave().boss ? 2 : 1) : 0);
   }
   V.render();
   requestAnimationFrame(frame);
@@ -81,8 +97,10 @@ function frame(now) {
 // ---------------------------------------------------------------- events from the game
 function handleEvents(events) {
   for (const e of events) {
-    if (e.type === 'won') { setTimeout(() => waveWon(), 500); }
-    if (e.type === 'lost') { setTimeout(() => waveLost(), 300); }
+    const snd = { shot: 'shot', blast: 'blast', served: 'coin', leak: 'leak', 'wave-start': 'start', 'node-down': 'zap', oom: 'oom', power: 'power', 'no-gold': 'no', build: 'pop', 'job-done': 'pop' }[e.type];
+    if (snd) SFX(snd);
+    if (e.type === 'won') { SFX('win'); setTimeout(() => waveWon(), 500); }
+    if (e.type === 'lost') { SFX('lose'); setTimeout(() => waveLost(), 300); }
     if (e.type === 'break') toast('A tower broke!');
     if (e.type === 'node-down') toast('⚡ A machine lost power!');
     if (e.type === 'node-up') toast('The machine is back. (It comes back empty.)');
@@ -99,7 +117,7 @@ function handleEvents(events) {
     if (e.type === 'no-gold') toast('Not enough gold.');
     if (e.type === 'power') toast(`${POWERS.find((p) => p.id === e.id).name}!`);
   }
-  if (events.some((e) => ['build', 'ready', 'remove', 'machine', 'break', 'node-down', 'node-up', 'apply', 'autoscale', 'oom', 'pullfail', 'evict', 'daemon'].includes(e.type))) renderPlan();
+  if (events.some((e) => ['build', 'ready', 'remove', 'machine', 'break', 'node-down', 'node-up', 'apply', 'autoscale', 'oom', 'pullfail', 'evict', 'daemon'].includes(e.type))) { renderPlan(); renderPalette(); }
 }
 function floatGold(e) {
   const p = lastVisitorPos[e.id]; if (!p) return;
@@ -146,18 +164,37 @@ function renderLive() {
   if (S.vault.want || G.has('vault')) renderPlanStatus();
 }
 
+// every kind of tower in the game; each one unlocks in the chapter that teaches it
+const ROSTER = [
+  { k: 'copy', icon: '🏰', name: 'Tower', word: 'pod', ch: 1, what: 'Serves one visitor at a time. Its crystal colour is its model.' },
+  { k: 'job', icon: '🪨', name: 'Catapult', word: 'Job', ch: 7, tool: 'job', cost: () => T.costJob, what: 'Hits a whole group. Fires 6 volleys, then its job is done.' },
+  { k: 'bell', icon: '🔔', name: 'Bell tower', word: 'CronJob', ch: 7, tool: 'cron', cost: () => T.costBell, what: `Fires a volley every ${T.cronEvery} s, again and again.` },
+  { k: 'beacon', icon: '🔮', name: 'Beacon', word: 'DaemonSet', ch: 8, tool: 'daemon', what: 'Slows visitors near it. One goes on every machine, from the plan.' },
+  { k: 'vault', icon: '🏦', name: 'Vault', word: 'StatefulSet', ch: 9, tool: 'vault', what: 'A strong tower that stores gold and keeps it when replaced. Set in the plan.' },
+];
 function renderPalette() {
   const p = $('#palette');
   if (!G || G.S.phase === 'done') { p.innerHTML = ''; return; }
-  const items = [];
-  if (G.canHand()) items.push(['copy', '🏰', 'Tower (a copy)', `${T.costTower} gold · tap a stone circle`]);
-  if (G.has('job')) items.push(['job', '🪨', 'Job catapult', `${T.costJob} gold · 6 volleys, then done`]);
-  if (G.has('cron')) items.push(['bell', '🔔', 'CronJob bell', `${T.costBell} gold · a Job every ${T.cronEvery}s`]);
-  if (!items.length && !G.canMachine()) { p.innerHTML = ''; V.setPlacing(false); return; }
-  if (!items.some((x) => x[0] === placeKind)) placeKind = items.length ? items[0][0] : 'copy';
-  V.setPlacing(items.length > 0 && placeKind !== 'copy');
-  p.innerHTML = `<h3>Build</h3>` + items.map(([k, ic, name, sub], i) => `<button data-place="${k}" class="${placeKind === k ? 'sel' : ''}" title="Key ${i + 1}">${ic}<span>${esc(name)}<small>${esc(sub)}</small></span></button>`).join('')
-    + (G.canMachine() ? `<button disabled style="opacity:.9">🖥️<span>Machine<small>${G.machineCost()} gold · tap a dashed square</small></span></button>` : '');
+  const S = G.S, n = chIndex + 1;
+  const rows = [];
+  let place = [];
+  for (const r of ROSTER) {
+    const open = n >= r.ch && (r.k === 'copy' || G.has(r.tool));
+    const known = n > r.ch || (n === r.ch && S.wi > 0) || (r.k === 'copy' && S.plan.on);
+    const name = `${r.name}${known ? ` (${r.word})` : ''}`;
+    let sub, canPick = false;
+    if (!open) sub = n < r.ch ? `Unlocks in Chapter ${r.ch}` : 'Not used in this wave';
+    else if (r.k === 'copy') { if (G.canHand()) { sub = `${T.costTower} gold · tap next to the road`; canPick = true; } else if (S.plan.on) { sub = 'The robot builds these from the plan. Tap the map to mark a spot.'; canPick = true; } else sub = 'Not used in this wave'; }
+    else if (r.cost) { sub = `${r.cost()} gold · tap next to the road`; canPick = true; }
+    else sub = r.k === 'beacon' ? 'Turn it on in the plan' : 'Set how many in the plan';
+    if (canPick) place.push(r.k);
+    rows.push(`<button ${canPick ? `data-place="${r.k}"` : 'disabled'} class="${placeKind === r.k && canPick ? 'sel' : ''} ${open ? '' : 'locked'}" title="${esc(r.what)}${canPick ? ` (key ${place.length})` : ''}">${r.icon}<span>${esc(name)}<small>${esc(sub)}</small></span></button>`);
+  }
+  if (!place.includes(placeKind)) placeKind = place[0] || 'copy';
+  V.setPlacing(place.length > 0);
+  const used = S.towers.filter((t) => t.kind !== 'beacon' && t.machine && !S.machines.find((m) => m.id === t.machine)?.down).length;
+  const machineBtn = G.canMachine() ? `<button id="bBuyMachine" class="gold" title="Each machine has room for 4 towers">🖥️<span>Buy a machine · ${G.machineCost()} gold<small>Room for 4 more towers</small></span></button>` : '';
+  p.innerHTML = `<h3>Build</h3>${rows.join('')}<div class="room">🖥️ ${S.machines.length} machine${S.machines.length > 1 ? 's' : ''} · room used ${used}/${used + G.roomLeft()}</div>${machineBtn}`;
 }
 
 // on phones the plan folds away during a wave; tap its title to open or fold it
@@ -254,13 +291,14 @@ function titleScreen() {
     const open = BOOTH || i === 0 || mastered.has(CHAPTERS[i - 1].id) || mastered.has(c.id);
     return `<button data-chapter="${i}" class="${mastered.has(c.id) ? 'done' : ''}" ${open ? '' : 'disabled'}><b>${c.n}. ${esc(c.name)}</b>${esc(c.topic)}${mastered.has(c.id) ? ' ✓' : open ? '' : ' 🔒'}</button>`;
   }).join('');
-  openModal(`${window.RC_LOGO || ''}<h1 id="cardTitle">Reconcile</h1>
+  const resume = playing ? `<div class="btns" style="margin-top:0"><button class="key" id="bResume" data-autofocus>▶ Back to Chapter ${chIndex + 1}</button><span style="font-size:14px">or pick a chapter below to start it from the beginning.</span></div>` : '';
+  openModal(`${window.RC_LOGO || ''}<h1 id="cardTitle">Reconcile</h1>${resume}
     <p><b>A tower defense game about how Kubernetes and OpenShift keep apps running.</b> No tech knowledge needed: every idea is explained in plain words first, one at a time.</p>
     <h2>What you'll learn</h2>
     <ul><li>Your app runs as <b>copies</b> (pods) on <b>machines</b> (nodes).</li><li>You write a <b>plan</b> (desired state) and <b>robots</b> (controllers) make it true. You don't fix things by hand.</li><li>Updates, rollbacks, memory, health checks, jobs, beacons on every machine, vaults that remember, and autoscaling.</li></ul>
     <h2>How to play</h2>
     <ul><li>Visitors walk the road to your shop. Towers serve them before they get there. Each one who reaches the shop unhappy costs a heart.</li><li>Between waves, read the card, build, change the plan, then press <b>Start wave</b>.</li><li>Answer questions to earn <b>stars</b> (spend them on upgrades that last all game) and <b>power-ups</b>.</li><li>At the end of each chapter there's a short knowledge check. Pass it to open the next chapter.</li></ul>
-    <p style="font-size:14px">Mouse or touch: tap stone circles, dashed squares and buttons. Keyboard: arrows + Enter on the map, Space to start, A to apply, 1–3 to choose what to build, Q question, U upgrades, Z/X/C power-ups, F speed, P pause, L day/night, M motion. Gamepad: d-pad + A, Start, bumpers change the plan, X applies.</p>
+    <p style="font-size:14px">Mouse or touch: tap the ground next to the road to build; mouse wheel or pinch zooms, right-drag or two fingers move the view. Keyboard: arrows + Enter on the map, Space to start, A to apply, 1–3 to choose what to build, Q question, U upgrades, Z/X/C power-ups, F speed, P pause, S sound, L day/night, M motion. Gamepad: d-pad + A, Start, bumpers change the plan, X applies.</p>
     <h2>Chapters</h2><div class="chapters">${list}</div>
     <div class="btns"><label style="display:flex;align-items:center;gap:6px;font-weight:700"><input type="checkbox" id="easy" ${SAVE.easy ? 'checked' : ''}> Easy mode: the whole game runs slower, so you have more time to think. The rules stay the same.</label>${BOOTH ? '<p style="font-size:14px"><b>Booth mode:</b> pick any chapter. Each one takes about 5 minutes.</p>' : ''}</div>`, 'title');
 }
@@ -307,6 +345,7 @@ function quizCard(qd, onDone, mode = 'wave') {
 function answerQuiz(i) {
   const { qd, onDone, mode } = modal.quiz;
   const right = i === qd.a;
+  SFX(right ? 'right' : 'wrong');
   $('#card').querySelectorAll('[data-ans]').forEach((b) => { b.disabled = true; const k = +b.dataset.ans; if (k === qd.a) b.classList.add('right'); else if (k === i) b.classList.add('wrong'); });
   if (mode === 'wave') {
     const res = G.answer(qd.id, i);
@@ -391,6 +430,9 @@ document.addEventListener('click', (e) => {
     case 'apply': doApply(); break;
     case 'collect': { const n = G.collectVaults(); toast(n ? `Collected ${n} gold from the vaults.` : 'The vaults are empty.'); renderHud(); renderPlan(); break; }
     case 'bStart': doStart(); break;
+    case 'bBuyMachine': { const r = G.buyMachine(); if (r.ok) { SFX('build'); toast('New machine! Room for 4 more towers.'); } renderAll(); break; }
+    case 'bZoomIn': V.zoomBy(1.15); break;
+    case 'bZoomOut': V.zoomBy(1 / 1.15); break;
     case 'bQuiz': askQuestion(); break;
     case 'bNext': planFold = null; closeModal(); if (G.S.wi >= G.ch.waves.length - 1) knowledgeCheck(); else { G.next(); renderAll(); } break;
     case 'bCheck': modal.start(); break;
@@ -402,6 +444,8 @@ document.addEventListener('click', (e) => {
     case 'bPause': paused = !paused; t.textContent = paused ? '▶' : 'II'; t.setAttribute('aria-label', paused ? 'Resume' : 'Pause'); break;
     case 'bTheme': toggleTheme(); break;
     case 'bMotion': toggleMotion(); break;
+    case 'bSound': toggleSound(); break;
+    case 'bResume': closeModal(); break;
     default:
   }
 });
@@ -416,7 +460,7 @@ function doStart() {
   if (G.dirty()) toast('You changed the plan but did not press Apply.');
   const r = G.start();
   planFold = null;
-  if (!r.ok && r.reason === 'need-tower') { toast('Build a tower first: tap a glowing stone circle.'); return; }
+  if (!r.ok && r.reason === 'need-tower') { toast('Build a tower first: tap the ground next to the road.'); return; }
   renderAll();
 }
 function askQuestion() {
@@ -436,39 +480,63 @@ function toggleMotion() {
 }
 
 // tapping the map
-function targets() {
-  if (!G) return [];
-  const list = [];
-  for (const m of G.S.machines) for (const s of m.spots) list.push({ kind: 'spot', id: s.id, x: s.x, z: s.z });
-  if (G.canMachine()) for (const s of G.ch.sites) if (!G.S.machines.some((m) => m.id === s.id)) list.push({ kind: 'site', id: s.id, x: s.x, z: s.z });
-  return list;
-}
+// what a tap on the map does: a spot (a tower or a marked pad) or empty ground
 function useTarget(tg) {
   if (!tg || !G || modal) return;
-  if (tg.kind === 'site') { const r = G.buyMachine(tg.id); if (r.ok) toast('New machine! More room for towers.'); renderAll(); return; }
   if (tg.kind === 'spot') {
-    const tower = G.towerOn(tg.id);
-    if (!G.canHand() && (placeKind === 'job' || placeKind === 'bell') && !tower) { G.tapSpot(tg.id, placeKind); renderAll(); return; }
-    G.tapSpot(tg.id, G.canHand() ? 'copy' : placeKind);
+    const r = G.tapSpot(tg.id);
+    if (r.unmark) toast('Mark removed.');
+    else if (r.ok) SFX('build');
+    renderAll(); return;
+  }
+  if (tg.kind === 'ground') {
+    const kind = placeKind;
+    const r = G.placeAt(tg.x, tg.z, kind);
+    if (r.ok) { SFX('build'); if (r.mark) toast('Spot marked: the robot builds here next time it needs one.'); }
+    else if (r.reason === 'blocked') { SFX('no'); const d = G.roadDist(tg.x, tg.z); toast(d < 1.7 ? "That's the road: visitors walk there. Build next to it." : d > 9 ? 'Too far from the road for a tower to reach. Build closer.' : 'Too close to another tower (or the gate or shop).'); }
+    else if (r.reason === 'room') { SFX('no'); toast(G.canMachine() ? 'Your machines are full (4 towers each). Buy a machine for more room.' : 'Your machine is full: it has room for 4 towers.'); }
+    else if (r.reason === 'locked') toast(G.S.plan.on ? 'The robot builds towers now. Change the plan instead.' : 'Pick something to build first.');
+    else if (r.reason === 'marks') toast('You have 6 marked spots waiting already.');
     renderAll();
   }
 }
-canvas.addEventListener('pointermove', (e) => { if (!G) return; hover = V.pick(e.clientX, e.clientY); V.showCursor(hover, G, rangeForPlace()); canvas.style.cursor = hover ? 'pointer' : 'default'; });
+let drag = null; const touches = new Map(); let pinch = 0;
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('pointerdown', (e) => {
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (e.button === 1 || e.button === 2) drag = { x: e.clientX, y: e.clientY };
+  if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, two: true }; }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!G) return;
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (drag && drag.two && touches.size === 2) {
+    const [a, b] = [...touches.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (pinch) V.zoomBy(d / pinch); pinch = d; V.panBy(c.x - drag.x, c.y - drag.y); drag.x = c.x; drag.y = c.y; drag.moved = true; return;
+  }
+  if (drag && !drag.two) { V.panBy(e.clientX - drag.x, e.clientY - drag.y); drag.x = e.clientX; drag.y = e.clientY; return; }
+  hover = V.pick(e.clientX, e.clientY); V.showCursor(hover, G, rangeForPlace()); canvas.style.cursor = hover ? 'pointer' : 'default';
+});
+const endPointer = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = 0; if (!touches.size || (drag && !drag.two)) setTimeout(() => { drag = null; }, 0); };
+canvas.addEventListener('pointerup', endPointer); canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('pointerleave', () => { hover = null; if (G) V.showCursor(null, G); });
-canvas.addEventListener('click', (e) => { const tg = V.pick(e.clientX, e.clientY); if (tg) useTarget(tg); });
+canvas.addEventListener('click', (e) => { if (drag && (drag.two || drag.moved)) return; if (e.button !== 0) return; const tg = V.pick(e.clientX, e.clientY); if (tg) useTarget(tg); });
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); V.zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1); }, { passive: false });
 function rangeForPlace() { return placeKind === 'job' || placeKind === 'bell' ? T.jobRange : T.range + 0.6 * (G ? G.S.ups.range : 0); }
 
-// arrows move on the screen; turn them into map directions (the camera turns on portrait screens)
+// keyboard / gamepad cursor: moves over the map one step at a time; Enter places or taps
 const screenDir = ([sx, sy]) => (V.rotated() ? [sy, -sx] : [sx, sy]);
+let kc = null;
 function moveCursor(dx, dz) {
-  const list = targets(); if (!list.length) return;
-  if (cursorIdx < 0 || cursorIdx >= list.length) { cursorIdx = 0; }
-  else {
-    const c = list[cursorIdx]; let best = -1, bd = 1e9;
-    list.forEach((t, i) => { if (i === cursorIdx) return; const ddx = t.x - c.x, ddz = t.z - c.z; const along = ddx * dx + ddz * dz; if (along <= 0.5) return; const d = along + Math.abs(ddx * dz - ddz * dx) * 2; if (d < bd) { bd = d; best = i; } });
-    if (best >= 0) cursorIdx = best;
-  }
-  V.showCursor(list[cursorIdx], G, rangeForPlace());
+  if (!G) return;
+  if (!kc) { const p = G.suggest() || { x: 0, z: 0 }; kc = { x: p.x, z: p.z }; }
+  else { kc.x = Math.max(-30, Math.min(30, kc.x + dx * 1.5)); kc.z = Math.max(-17, Math.min(19, kc.z + dz * 1.5)); }
+  V.showCursor(cursorTarget(), G, rangeForPlace());
+}
+function cursorTarget() {
+  if (!kc) return null;
+  const sp = G.spots().find((p) => Math.hypot(p.x - kc.x, p.z - kc.z) < 1.2);
+  return sp ? { kind: 'spot', id: sp.id } : { kind: 'ground', x: kc.x, z: kc.z };
 }
 
 document.addEventListener('keydown', (e) => {
@@ -476,15 +544,16 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (modal) {
     if (modal.quiz && ['1', '2', '3', 'a', 'b', 'c'].includes(k.toLowerCase())) { const i = { 1: 0, 2: 1, 3: 2, a: 0, b: 1, c: 2 }[k.toLowerCase()]; const btn = $(`#card [data-ans="${i}"]`); if (btn && !btn.disabled) answerQuiz(i); e.preventDefault(); return; }
-    if (k === 'Escape' && ['intro', 'right', 'ups'].includes(modal.kind)) { closeModal(); e.preventDefault(); }
+    if (k === 'Escape' && (['intro', 'right', 'ups'].includes(modal.kind) || (modal.kind === 'title' && playing))) { closeModal(); e.preventDefault(); }
     if (k === 'l' || k === 'L') toggleTheme();
     if (k === 'm' || k === 'M') toggleMotion();
+    if (k === 's' || k === 'S') toggleSound();
     return;
   }
   if (e.target.closest && e.target.closest('input')) return;
   const map = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (map[k] && document.activeElement === canvas) { moveCursor(...screenDir(map[k])); e.preventDefault(); return; }
-  if (k === 'Enter' && document.activeElement === canvas) { const list = targets(); if (cursorIdx >= 0) useTarget(list[cursorIdx]); e.preventDefault(); return; }
+  if (k === 'Enter' && document.activeElement === canvas) { if (kc) useTarget(cursorTarget()); else moveCursor(0, 0); e.preventDefault(); return; }
   if (k === ' ') { if (G && G.S.phase === 'build') { doStart(); e.preventDefault(); } return; }
   const lk = k.toLowerCase();
   if (lk === 'a') doApply();
@@ -496,6 +565,7 @@ document.addEventListener('keydown', (e) => {
   else if (lk === 'p') $('#bPause').click();
   else if (lk === 'l') toggleTheme();
   else if (lk === 'm') toggleMotion();
+  else if (lk === 's') toggleSound();
   else if (k === 'Escape') titleScreen();
   else if (['1', '2', '3'].includes(k)) { const b = document.querySelectorAll('#palette [data-place]')[+k - 1]; if (b) b.click(); }
   else if (['z', 'x', 'c'].includes(lk)) { G.usePower(POWERS['zxc'.indexOf(lk)].id); liveKey = ''; }
@@ -517,7 +587,7 @@ function pollPad() {
     return;
   }
   if (dir) moveCursor(...screenDir(dir));
-  if (press(0)) { const list = targets(); if (cursorIdx >= 0) useTarget(list[cursorIdx]); }
+  if (press(0)) { if (kc) useTarget(cursorTarget()); else moveCursor(0, 0); }
   if (press(9)) doStart();
   if (press(4)) { G.nudge('want', -1); renderPlan(); }
   if (press(5)) { G.nudge('want', 1); renderPlan(); }
@@ -528,12 +598,13 @@ function pollPad() {
 // for tests
 window.RC = {
   get G() { return G; }, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
-  modal: () => modal && modal.kind, clock: () => loopClock, closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
+  modal: () => modal && modal.kind, clock: () => loopClock, audio: () => AUDIO.state(), closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
   step: (sec) => { const n = Math.round(sec / T.dt); const ev = []; for (let i = 0; i < n; i++) { G.step(T.dt); ev.push(...G.S.events); } handleEvents(ev); renderAll(); return ev; },
 };
 
 $('#bTheme').textContent = SAVE.theme === 'dark' ? 'Day' : 'Night';
 $('#bMotion').textContent = SAVE.motion ? 'Motion on' : 'Motion off';
+$('#bSound').textContent = SAVE.sound !== false ? '🔊' : '🔇';
 startChapter(0, { quiet: true });
 titleScreen();
 requestAnimationFrame(frame);

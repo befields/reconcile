@@ -2,7 +2,7 @@
 
 A 3D tower defense game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. Visitors walk a winding road to your shop, and towers (copies of your app) serve them before they get there. At first you build towers yourself. Then a flying robot (a controller) takes over: you write down what you want in a plan, press Apply, and the robot builds and rebuilds towers to match. Ten chapters, each on its own map, add one idea at a time in plain words. The real Kubernetes words appear as you earn them.
 
-One offline HTML file with original toy-style 3D art (three.js, bundled in). No network calls, no tracking. Each chapter takes about 5 minutes.
+One offline HTML file with original toy-style 3D art (three.js, bundled in) and music and sound made in the browser. No network calls, no tracking. Each chapter takes about 5 minutes.
 
 - `reconcile.html`: the Red Hat edition (shows the official Red Hat logo, unaltered)
 - `reconcile-open.html`: the open edition (no Red Hat logo or branding)
@@ -27,7 +27,8 @@ No tech knowledge needed.
 ## How to play
 
 - Pick a chapter. Read the card for each wave: it explains one new idea and what to do.
-- Tap a glowing stone circle to build a tower, or a dashed square to buy a machine. Once the plan arrives, change it and press **Apply**: the robot does the building. Tapping a tower by hand then only shows why that doesn't work.
+- Tap the ground anywhere next to the road (not on it) to build a tower. Each machine has room for 4 towers; **Buy a machine** for more room. Once the plan arrives, change it and press **Apply**: the robot builds the towers, picking good spots itself, or the spots you tap to mark. Tapping a tower by hand then only shows why that doesn't work.
+- Five kinds of tower unlock as you go: the **Tower** (a pod), the **Catapult** (Job) and **Bell tower** (CronJob) in Chapter 7, the **Beacon** (DaemonSet) in Chapter 8 and the **Vault** (StatefulSet) in Chapter 9. The build panel shows them all from the start.
 - Press **Start wave**. Visitors who reach the shop unhappy cost a heart. Lose all ten and the wave starts again, after a card that explains why.
 - Answer the question between waves to earn a **star**, gold and a **power-up**. Spend stars on **upgrades** that last all game.
 - After the boss wave, pass the chapter's **knowledge check** (every question right; misses come back) to open the next chapter.
@@ -37,7 +38,8 @@ No tech knowledge needed.
 
 | Action | Mouse / touch | Keyboard | Gamepad |
 | --- | --- | --- | --- |
-| Pick a spot on the map | Tap it | Arrows, then Enter | D-pad or stick, then A |
+| Build or tap on the map | Tap it | Arrows, then Enter | D-pad or stick, then A |
+| Zoom / move the view | Wheel or pinch; right-drag or two fingers; ＋/－ | | |
 | Start the wave | Start wave | Space | Start |
 | Towers I want −/+ | − / + | − / + | LB / RB |
 | Apply the plan | Apply | A | X |
@@ -45,8 +47,9 @@ No tech knowledge needed.
 | Question / upgrades | Buttons | Q / U | Y (question) |
 | Power-ups | Ticker buttons | Z, X, C | |
 | Speed / pause | ×1 / II | F / P | |
+| Sound and music | 🔊 | S | |
 | Day or night / motion | Night / Motion | L / M | |
-| Chapters | ≡ | Esc | |
+| Chapters (and back to the game) | ☰ | Esc | |
 
 The game respects `prefers-reduced-motion`; M turns motion off too.
 

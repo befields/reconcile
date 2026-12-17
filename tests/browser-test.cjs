@@ -55,10 +55,24 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     // try to start with no tower: refused
     await page.keyboard.press('Space'); await wait(200);
     check(await page.evaluate(() => RC.G.S.phase === 'build'), 'wave 1 does not start without a tower');
-    // tap a stone circle on the map
-    const p = await page.evaluate(() => { const s = RC.G.spots()[0]; return RC.V().toScreen(s.x, 0.9, s.z); });
+    // tap the road: refused; tap the ground next to it: a tower
+    const rp = await page.evaluate(() => { const q = RC.G.S.paths[0].at(14); return RC.V().toScreen(q.x, 0, q.z); });
+    await page.mouse.click(rp.x, rp.y); await wait(200);
+    check(await page.evaluate(() => RC.G.copies().length === 0 && /road/.test(document.getElementById('toast').innerText)), 'tapping the road does not build, and says why');
+    const p = await page.evaluate(() => { const s = RC.G.suggest(); return RC.V().toScreen(s.x, 0, s.z); });
     await page.mouse.click(p.x, p.y); await wait(200);
-    check(await page.evaluate(() => RC.G.copies().length === 1), 'tapping a stone circle builds a tower');
+    check(await page.evaluate(() => RC.G.copies().length === 1), 'tapping the ground next to the road builds a tower');
+    const roster = await page.$eval('#palette', (e) => e.innerText);
+    check(/Catapult/.test(roster) && /Unlocks in Chapter 7/.test(roster) && /Vault/.test(roster), 'the build panel lists every tower type, with when each unlocks');
+    check(await page.evaluate(() => document.querySelectorAll('#hud img[alt="Red Hat"]').length === 1), 'HUD shows one Red Hat logo (the white-letter one)');
+    // the menu can be closed again without losing the game
+    await page.click('#bMenu'); await wait(200);
+    check(await page.evaluate(() => RC.modal() === 'title' && !!document.getElementById('bResume')), 'the menu has a Back to the game button');
+    await page.click('#bResume'); await wait(200);
+    check(await page.evaluate(() => RC.modal() === null && RC.G.copies().length === 1), 'Back to the game keeps your progress');
+    await page.keyboard.press('Escape'); await wait(150); await page.keyboard.press('Escape'); await wait(150);
+    check(await page.evaluate(() => RC.modal() === null), 'Esc opens and closes the menu');
+    check(await page.evaluate(() => RC.audio() === 'running' || RC.audio() === 'suspended'), `sound starts after the first tap (${await page.evaluate(() => RC.audio())})`);
     await page.click('#bStart'); await wait(300);
     await page.evaluate(() => RC.step(4));
     await wait(400);
@@ -110,7 +124,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     check(await page.$eval('[data-chapter="9"]', (b) => !b.disabled), 'booth mode: every chapter is open');
     await page.click('#easy'); await wait(100);
     await page.click('[data-chapter="0"]'); await wait(200); await page.click('[data-close]'); await wait(200);
-    await page.evaluate(() => { RC.G.tapSpot(RC.G.spots()[0].id); RC.G.start(); });
+    await page.evaluate(() => { const p = RC.G.suggest(); RC.G.placeAt(p.x, p.z, 'copy'); RC.G.start(); });
     const t0 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
     await wait(3000);
     const t1 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
@@ -126,7 +140,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   for (const [id, i, vp, scheme] of shots) {
     const { page, errors } = await open('reconcile.html', vp, scheme);
     await page.evaluate((n, dark) => { RC.startChapter(n, { quiet: true }); if (dark) document.getElementById('bTheme').click(); }, i, scheme === 'dark');
-    await page.evaluate(() => { RC.G.S.gold = 9999; RC.G.S.phase = 'build'; for (const s of RC.G.ch.sites.slice(1, 4)) RC.G.buyMachine(s.id); RC.G.setDraft('want', 8); RC.G.apply(); RC.step(6); RC.G.start(); RC.step(6); });
+    await page.evaluate(() => { RC.G.S.gold = 9999; RC.G.S.phase = 'build'; for (let i = 0; i < 3; i++) RC.G.buyMachine(); RC.G.setDraft('want', 8); RC.G.apply(); RC.step(6); RC.G.start(); RC.step(6); });
     await wait(1500);
     await page.screenshot({ path: path.join(out, `${id}-${vp.width}-${scheme}.png`) });
     check(errors.length === 0, `${id}: no errors (${errors.slice(0, 2).join(' | ')})`);

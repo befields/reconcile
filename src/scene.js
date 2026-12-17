@@ -7,7 +7,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { SPOT_OFFSETS, makePath, T, versionExists } from './sim.js';
+import { makePath, T, versionExists, MACHINE_ROOM } from './sim.js';
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 let R = rng(11);
@@ -65,6 +65,7 @@ export function createScene(canvas) {
 
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 1, 400);
   const camTarget = new THREE.Vector3(0, 0, 1.2);
+  const camHome = new THREE.Vector3(0, 0, 1.2); let zoom = 1; // 1 = default view; bigger = closer
 
   const hemi = new THREE.HemisphereLight(0xdff1ff, 0x5a7d3a, 0.95); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
@@ -133,13 +134,14 @@ export function createScene(canvas) {
   let sea = null, weather = null, torches = [], winMat = null, swirls = [], lavaMats = [], boardTex = null, board = null, glowBits = [];
   const sites = new Map(), machines = new Map(), towers = new Map(), visitors = new Map();
   const pickables = [];
-  let roadDist = () => 99, nearSite = () => false;
+  let roadDist = () => 99, nearSite = () => false, rackSlots = [], propsGroup = null;
+  const pads = new Map();
 
   function disposeWorld() {
     if (!world) return;
     scene.remove(world);
     world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData?.shared) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.map && !labelCache.has(m.map)) {} m.dispose(); }); } });
-    sites.clear(); machines.clear(); towers.clear(); visitors.clear(); pickables.length = 0;
+    sites.clear(); machines.clear(); towers.clear(); visitors.clear(); pads.clear(); pickables.length = 0;
     torches = []; swirls = []; lavaMats = []; glowBits = []; fx.length = 0;
     robotQ.length = 0; robotTask = null;
   }
@@ -156,7 +158,12 @@ export function createScene(canvas) {
       for (const s of segs) { const dx = s.x1 - s.x0, dz = s.z1 - s.z0, L = dx * dx + dz * dz; let f = ((x - s.x0) * dx + (z - s.z0) * dz) / L; f = Math.max(0, Math.min(1, f)); best = Math.min(best, Math.hypot(x - (s.x0 + dx * f), z - (s.z0 + dz * f))); }
       return best;
     };
-    nearSite = (x, z, pad = 4.2) => ch.sites.some((s) => Math.abs(x - s.x) < pad && Math.abs(z - s.z) < pad - 0.4);
+    nearSite = (x, z) => z < -16.4 && Math.abs(x) < 29; // the row of machine racks along the back
+    // frame the roads: centre the camera on them
+    { const pts = ch.paths.flat(); const xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]);
+      camHome.set((Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2 + 1.2); camTarget.copy(camHome); zoom = 1; }
+    rackSlots = [];
+    for (let x = -26.5; x <= 26.5 && rackSlots.length < 14; x += 3.4) if (roadDist(x, -18.3) > 2.8) rackSlots.push(x);
     const ends = paths.map((p) => { const e = p.points[p.points.length - 1], q = p.points[p.points.length - 2]; const dir = Math.atan2(e[0] - q[0], e[1] - q[1]); return { x: e[0] + Math.sin(dir) * 2.6, z: e[1] + Math.cos(dir) * 2.6, dir }; });
     const starts = paths.map((p) => { const s = p.points[0], q = p.points[1]; const dir = Math.atan2(q[0] - s[0], q[1] - s[1]); return { x: s[0] + Math.sin(dir) * 0.6, z: s[1] + Math.cos(dir) * 0.6, dir }; });
     const shopAt = ends[0];
@@ -166,7 +173,7 @@ export function createScene(canvas) {
 
     buildIsland(theme);
     buildRoad(theme);
-    const props = new THREE.Group(); world.add(props);
+    const props = new THREE.Group(); world.add(props); propsGroup = props;
     const add = (o) => { shadowAll(o); props.add(o); return o; };
     PROPS[ch.theme]?.({ add, free, scatter, theme, props, roadDist, ends, starts });
     // grass tufts and flowers
@@ -192,7 +199,6 @@ export function createScene(canvas) {
     starts.forEach((s) => buildPortal(s));
     buildShop(shopAt);
     buildBoard();
-    for (const s of ch.sites) buildSite(s);
     buildWeather(theme.weather);
     world.add(robot); robot.visible = false; robot.position.set(0, 6, 12);
     world.add(cursor, rangeRing);
@@ -339,44 +345,50 @@ export function createScene(canvas) {
   const platGeo = new RoundedBoxGeometry(6.0, 0.55, 5.6, 3, 0.2);
   const platMat = mat(0x9fa6ad, { roughness: 0.55, metalness: 0.15 });
   const platDown = mat(0x4a4e54, { roughness: 0.7, metalness: 0.1 });
-  function buildSite(s) {
-    const site = new THREE.Group(); site.position.set(s.x, 0, s.z);
-    const dash = new THREE.Group();
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      const d = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.16), new THREE.MeshStandardMaterial({ color: 0xfff6d0, emissive: 0xffe38a, emissiveIntensity: 0.4 }));
-      d.position.set(Math.cos(a) * 3.0, 0.08, Math.sin(a) * 2.7); d.rotation.y = -a + Math.PI / 2; dash.add(d);
-    }
-    const hit = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.3, 24), new THREE.MeshBasicMaterial({ visible: false }));
-    hit.position.y = 0.15; hit.userData = { kind: 'site', id: s.id }; dash.add(hit);
-    site.add(dash); dash.visible = false;
-    world.add(site);
-    sites.set(s.id, { group: site, dash, hit, tag: null });
-  }
-  function buildMachine(id, name, animate) {
-    const s = chapter.sites.find((x) => x.id === id);
-    const g = new THREE.Group(); g.position.set(s.x, 0, s.z);
-    const plat = new THREE.Mesh(platGeo, platMat); plat.position.y = 0.28; g.add(plat);
-    const trim = new THREE.Mesh(new RoundedBoxGeometry(6.2, 0.18, 5.8, 2, 0.08), trimMat); trim.position.y = 0.06; g.add(trim);
+  // each machine has a colour; towers wear a ring in the colour of the machine they run on
+  const MCOL = [0x4fc3ff, 0xff8a3d, 0x7ddc5a, 0xd77dff, 0xffd84a, 0xff6b9a, 0x5ae0c8, 0xb0b8ff, 0xff5a5a, 0x9ad94a, 0xffb0d0, 0x6ab0ff, 0xe0a060, 0xa0e0ff];
+  const mcolMats = {};
+  const mcolMat = (n) => { const c = MCOL[(n - 1) % MCOL.length]; if (!mcolMats[c]) mcolMats[c] = new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.35, roughness: 0.35 }); return mcolMats[c]; };
+  const rackMat = mat(0x3a4048, { roughness: 0.45, metalness: 0.35 });
+  const rackDown = mat(0x23262b, { roughness: 0.7, metalness: 0.1 });
+  // a machine: a server rack along the back of the island
+  function buildMachine(sm, animate) {
+    const i = sm.n - 1;
+    const x = rackSlots[i % Math.max(1, rackSlots.length)] ?? (-26 + i * 3.4), z = -18.3;
+    const g = new THREE.Group(); g.position.set(x, 0, z);
+    const base = new THREE.Mesh(new RoundedBoxGeometry(2.7, 0.3, 1.7, 2, 0.08), trimMat); base.position.y = 0.15; g.add(base);
+    const body = new THREE.Mesh(new RoundedBoxGeometry(2.4, 2.6, 1.4, 3, 0.14), rackMat); body.position.y = 1.6; g.add(body);
+    const stripe = new THREE.Mesh(new RoundedBoxGeometry(2.46, 0.24, 1.46, 2, 0.08), mcolMat(sm.n)); stripe.position.y = 2.95; g.add(stripe);
     const leds = [];
-    for (let i = 0; i < 5; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshStandardMaterial({ color: 0x7dffb0, emissive: 0x39ff8a, emissiveIntensity: 2 })); l.position.set(-1.6 + i * 0.8, 0.3, 2.82); g.add(l); leds.push(l); }
-    const spots = [];
-    SPOT_OFFSETS.forEach(([dx, dz], i) => {
-      const p = new THREE.Mesh(plinthGeo, stoneMat); p.position.set(dx, 0.66, dz); g.add(p);
-      const ringMat = new THREE.MeshStandardMaterial({ color: 0xbffcf0, emissive: 0x2ee6c8, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 });
-      const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = Math.PI / 2; ring.position.set(dx, 0.83, dz); g.add(ring);
-      const hit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 3.4, 16), new THREE.MeshBasicMaterial({ visible: false }));
-      hit.position.set(dx, 1.7, dz); hit.userData = { kind: 'spot', id: `${id}${i}` }; g.add(hit);
-      pickables.push(hit);
-      spots.push({ id: `${id}${i}`, ring, hit });
-    });
-    const label = labelSprite(name, '#eaf2ff'); label.position.set(0, 0.6, 3.5); label.scale.set(0.5 * label.userData.aspect, 0.5, 1); g.add(label);
+    for (let r = 0; r < MACHINE_ROOM; r++) {
+      const slot = new THREE.Mesh(new RoundedBoxGeometry(2.0, 0.42, 0.08, 1, 0.04), mat(0x20252b, { roughness: 0.4 })); slot.position.set(0, 0.7 + r * 0.55, 0.71); g.add(slot);
+      const l = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({ color: 0x555a60, emissive: 0x000000, emissiveIntensity: 2 })); l.position.set(0.75, 0.7 + r * 0.55, 0.78); g.add(l); leds.push(l);
+    }
+    const label = labelSprite(sm.name, '#eaf2ff'); label.position.set(0, 3.7, 0); label.scale.set(0.55 * label.userData.aspect, 0.55, 1); g.add(label);
     shadowAll(g); label.castShadow = false;
     world.add(g);
-    if (animate) { g.scale.setScalar(0.01); g.userData.grow = 0; }
-    const m = { group: g, plat, spots, leds, down: false };
-    machines.set(id, m);
+    if (animate) { g.scale.setScalar(0.01); g.userData.grow = 0; puff(x, z, 0xe0e6ee, 18); }
+    const m = { group: g, body, leds, down: false, x, z };
+    machines.set(sm.id, m);
     return m;
+  }
+  // a spot: a stone pad wherever a tower stands (or where you marked one for the robot)
+  const padGeo = new THREE.CylinderGeometry(1.0, 1.1, 0.3, 28);
+  function buildPad(sp) {
+    const g = new THREE.Group(); g.position.set(sp.x, 0, sp.z);
+    const p = new THREE.Mesh(padGeo, stoneMat); p.position.y = 0.15; g.add(p);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.08, 8, 36), trimMat); band.rotation.x = Math.PI / 2; band.position.y = 0.3; g.add(band);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xbffcf0, emissive: 0x2ee6c8, emissiveIntensity: 1.2, transparent: true, opacity: 0.9 });
+    const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = Math.PI / 2; ring.position.y = 0.34; g.add(ring);
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 3.6, 16), new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = 1.8; hit.userData = { kind: 'spot', id: sp.id }; g.add(hit); pickables.push(hit);
+    shadowAll(g); world.add(g);
+    g.scale.setScalar(0.01); g.userData.grow = 0;
+    // clear trees and rocks off the new pad
+    if (propsGroup) for (const o of propsGroup.children) if (Math.hypot(o.position.x - sp.x, o.position.z - sp.z) < 1.9) o.visible = false;
+    const pad = { group: g, ring, band, hit };
+    pads.set(sp.id, pad);
+    return pad;
   }
 
   // ---------- tower models ----------
@@ -496,7 +508,7 @@ export function createScene(canvas) {
     else { const env = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.3, 0.06, 2, 0.03), envelopeMat); env.position.set(0, 1.25, 0); inner.add(env); }
     const slowRing = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 6, 24), slowRingMat); slowRing.rotation.x = Math.PI / 2; slowRing.position.y = 0.08; slowRing.visible = false; g.add(slowRing);
     const ice = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 10), iceMat); ice.position.y = 0.6; ice.visible = false; g.add(ice);
-    g.scale.setScalar(L.scale);
+    g.scale.setScalar(L.scale * 1.6); // big enough to read at a glance
     shadowAll(g); slowRing.castShadow = false; ice.castShadow = false;
     const hb = new THREE.Group();
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.12), new THREE.MeshBasicMaterial({ color: 0x1b1b2a, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -630,7 +642,7 @@ export function createScene(canvas) {
     renderer.setSize(W, H, false); composer.setSize(W, H);
     const aspect = W / H;
     camera.aspect = aspect;
-    const dist = 74;
+    const dist = 68 / zoom;
     // portrait screens: turn the camera so the island's long side runs down the screen
     rotated = aspect < 0.9;
     if (rotated) {
@@ -672,32 +684,33 @@ export function createScene(canvas) {
 
   function sync(G, dt, time, events) {
     const S = G.S;
-    // machines
+    // machines (server racks): lights show how much room is used
     const ids = S.machines.map((m) => m.id);
-    for (const m of S.machines) if (!machines.has(m.id)) { buildMachine(m.id, m.name, S.phase !== 'build' || machines.size > 0 && time > 1); if (machines.size > 1 && time > 1) puff(m.x, m.z, 0xe0e6ee, 18); }
-    for (const [id, m] of machines) if (!ids.includes(id)) { world.remove(m.group); m.spots.forEach((s) => { const i = pickables.indexOf(s.hit); if (i >= 0) pickables.splice(i, 1); }); machines.delete(id); }
-    const canBuy = G.canMachine() && S.phase !== 'done';
-    const price = G.machineCost();
-    for (const [id, s] of sites) {
-      const show = canBuy && !machines.has(id);
-      s.dash.visible = show;
-      const i = pickables.indexOf(s.hit);
-      if (show && i < 0) pickables.push(s.hit); else if (!show && i >= 0) pickables.splice(i, 1);
-      if (show) {
-        setLabel(s.dash, 'tag', `Buy machine · ${price} gold`, S.gold >= price ? '#ffe9a8' : '#c9b8a0', 1.5, 0.7);
-        s.dash.children.forEach((d, k) => { if (d.material && d.material.emissiveIntensity != null) d.material.emissiveIntensity = 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(time * 3 + k * 0.4)); });
-      }
-    }
+    for (const sm of S.machines) if (!machines.has(sm.id)) buildMachine(sm, time > 1 && machines.size > 0);
+    for (const [id, m] of machines) if (!ids.includes(id)) { world.remove(m.group); machines.delete(id); }
     for (const sm of S.machines) {
       const m = machines.get(sm.id); if (!m) continue;
       if (m.group.userData.grow != null) { m.group.userData.grow += dt * 2.2; const k = Math.min(1, m.group.userData.grow); m.group.scale.setScalar(easeBack(k)); if (k >= 1) delete m.group.userData.grow; }
-      if (m.down !== sm.down) { m.down = sm.down; m.plat.material = sm.down ? platDown : platMat; if (sm.down) puff(sm.x, sm.z, 0x555a60, 16); setLabel(m.group, 'downTag', sm.down ? '⚡ machine down' : '', '#ffb38a', 2.2, 0.8); }
-      m.leds.forEach((l, i) => { l.material.color.set(sm.down ? 0xff5a5a : 0x7dffb0); l.material.emissive.set(sm.down ? 0xff2a2a : 0x39ff8a); l.material.emissiveIntensity = sm.down ? (Math.sin(time * 8) > 0 ? 2.5 : 0.2) : motion ? 1.2 + Math.sin(time * 6 + i * 1.7) * 0.8 : 1.6; });
-      for (const sp of m.spots) {
-        const t = G.towerOn(sp.id);
-        sp.ring.visible = !sm.down && ((!t && (G.canHand() || placing)) || (t && t.state === 'broken' && G.canHand()));
-        sp.ring.material.emissiveIntensity = 0.8 + (motion ? Math.sin(time * 4) * 0.5 : 0);
-      }
+      if (m.down !== sm.down) { m.down = sm.down; m.body.material = sm.down ? rackDown : rackMat; if (sm.down) puff(m.x, m.z, 0x555a60, 16); setLabel(m.group, 'downTag', sm.down ? '⚡ machine down' : '', '#ffb38a', 4.4, 0.8); }
+      const used = S.towers.filter((t) => t.machine === sm.id && t.kind !== 'beacon' && t.state !== 'gone').length;
+      m.leds.forEach((l, i) => {
+        const on = i < used;
+        l.material.color.set(sm.down ? 0xff5a5a : on ? 0x7dffb0 : 0x555a60); l.material.emissive.set(sm.down ? 0xff2a2a : on ? 0x39ff8a : 0x000000);
+        l.material.emissiveIntensity = sm.down ? (Math.sin(time * 8) > 0 ? 2.5 : 0.2) : on ? (motion ? 1.4 + Math.sin(time * 6 + i * 1.7) * 0.6 : 1.6) : 0;
+      });
+    }
+    // spots (stone pads)
+    const spotIds = new Set(S.spots.map((p) => p.id));
+    for (const sp of S.spots) if (!pads.has(sp.id)) buildPad(sp);
+    for (const [id, pd] of pads) if (!spotIds.has(id)) { world.remove(pd.group); const i = pickables.indexOf(pd.hit); if (i >= 0) pickables.splice(i, 1); pads.delete(id); }
+    for (const sp of S.spots) {
+      const pd = pads.get(sp.id);
+      if (pd.group.userData.grow != null) { pd.group.userData.grow += dt * 4; const k = Math.min(1, pd.group.userData.grow); pd.group.scale.setScalar(easeBack(k)); if (k >= 1) delete pd.group.userData.grow; }
+      const t = G.towerOn(sp.id);
+      pd.ring.visible = (!t && sp.by === 'player') || (t && t.state === 'broken' && G.canHand());
+      pd.ring.material.emissiveIntensity = 0.8 + (motion ? Math.sin(time * 4) * 0.5 : 0);
+      const mid = t && t.machine ? S.machines.find((m) => m.id === t.machine) : null;
+      pd.band.material = mid ? mcolMat(mid.n) : trimMat;
     }
     // towers
     const seen = new Set();
@@ -707,7 +720,7 @@ export function createScene(canvas) {
       if (!v) {
         const model = t.kind === 'vault' ? makeVault() : t.kind === 'job' ? makeCatapult(false) : t.kind === 'bell' ? makeCatapult(true) : t.kind === 'beacon' ? makeBeacon() : makeCopy();
         v = { group: new THREE.Group(), model, rubble: null, scaffold: t.kind === 'beacon' ? null : makeScaffold(), state: null, ver: null };
-        v.group.position.set(t.x, t.kind === 'beacon' ? 0.56 : 0.81, t.z);
+        v.group.position.set(t.x, 0.3, t.z);
         v.group.add(model); if (v.scaffold) v.group.add(v.scaffold);
         world.add(v.group); towers.set(t.id, v);
         if (t.by === 'robot' && t.state === 'building' && (t.kind === 'copy')) robotQ.push({ x: t.x, z: t.z, id: t.id });
@@ -851,30 +864,43 @@ export function createScene(canvas) {
   // ---------- picking ----------
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
   let placing = false;
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   function pick(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(pickables, false);
-    return hits.length ? hits[0].object.userData : null;
+    if (hits.length) return hits[0].object.userData;
+    // empty ground
+    const p = new THREE.Vector3();
+    if (!ray.ray.intersectPlane(groundPlane, p)) return null;
+    if (Math.abs(p.x) > 31 || Math.abs(p.z) > 20) return null;
+    return { kind: 'ground', x: p.x, z: p.z };
   }
+  const okCol = new THREE.Color(0x7dff9a), badCol = new THREE.Color(0xff6b6b), selCol = new THREE.Color(0xffe066);
   function showCursor(target, G, rangeFor) {
     if (!target) { cursor.visible = false; rangeRing.visible = false; return; }
-    let x, z, big = false;
-    if (target.kind === 'spot') { const sp = G.spots().find((s) => s.id === target.id); if (!sp) { cursor.visible = false; rangeRing.visible = false; return; } x = sp.x; z = sp.z; }
-    else if (target.kind === 'site') { const s = chapter.sites.find((q) => q.id === target.id); x = s.x; z = s.z; big = true; }
+    let x, z, col = selCol, showRange = true;
+    if (target.kind === 'spot') { const sp = G.spots().find((q) => q.id === target.id); if (!sp) { cursor.visible = false; rangeRing.visible = false; return; } x = sp.x; z = sp.z; }
+    else if (target.kind === 'ground') { x = target.x; z = target.z; const ok = G.canPlace(x, z); col = ok ? okCol : badCol; showRange = ok; }
     else { cursor.visible = false; rangeRing.visible = false; return; }
-    cursor.visible = true; cursor.position.set(x, target.kind === 'spot' ? 0.98 : 0.2, z);
-    cursor.scale.setScalar(big ? 2.5 : 1);
-    const rg = rangeFor || T.range;
-    rangeRing.visible = target.kind === 'spot'; rangeRing.position.set(x, 0.16, z); rangeRing.scale.setScalar(rg);
+    cursor.visible = true; cursor.position.set(x, 0.4, z); cursor.scale.setScalar(0.85); cursor.material.color.copy(col);
+    rangeRing.visible = showRange; rangeRing.position.set(x, 0.16, z); rangeRing.scale.setScalar(rangeFor || T.range);
+  }
+  // zoom in and out (mouse wheel, pinch, buttons) and pan (drag with the right mouse button or two fingers)
+  function zoomBy(f) { zoom = Math.max(0.9, Math.min(1.9, zoom * f)); if (zoom <= 1.0) camTarget.copy(camHome); resize(); }
+  function panBy(dxPx, dyPx) {
+    if (zoom <= 1.0) return;
+    const k = (68 / zoom) * 0.0016;
+    if (rotated) { camTarget.z += dxPx * k; camTarget.x -= dyPx * k; } else { camTarget.x -= dxPx * k; camTarget.z -= dyPx * k; }
+    camTarget.x = Math.max(-24, Math.min(24, camTarget.x)); camTarget.z = Math.max(-14, Math.min(16, camTarget.z)); resize();
   }
   function toScreen(x, y, z) { vec.set(x, y, z).project(camera); return { x: (vec.x * 0.5 + 0.5) * W, y: (-vec.y * 0.5 + 0.5) * H }; }
 
   window.addEventListener('resize', resize);
   resize();
   return {
-    renderer, scene, camera, sync, render, resize, pick, showCursor, toScreen, setNight, loadChapter,
+    renderer, scene, camera, sync, render, resize, pick, showCursor, toScreen, setNight, loadChapter, zoomBy, panBy,
     setMotion: (m) => { motion = m; }, setTilt: (t) => { tiltOn = t; }, setPlacing: (p) => { placing = p; },
     theme: () => theme, rotated: () => rotated,
   };

@@ -17,6 +17,13 @@
 7. **Knowledge check:** every question of the chapter, right. A miss shows the right answer and why, then comes back at the end of the check. Passing it opens the next chapter. You only move on once you've shown you understood.
 8. **End card:** "You can now…", every miss with its right answer and why, Go deeper links to the official docs, and the next chapter named.
 
+## Building
+
+- Towers go anywhere on the ground next to the road (not on it, not on top of another tower, not too far to reach it). The map has no fixed build spots.
+- A machine (node) is room for 4 towers. Machines stand as server racks along the back of the map; each tower wears a ring in its machine's colour, and the rack's lights show how full it is. Buying a machine adds room.
+- Once the plan is on, the robot builds the copies: on the machine with the most free room, at a spot you tapped to mark, or the best free spot it finds near the road.
+- The build panel always lists all five tower types, with the chapter each unlocks in: Tower (pod), Catapult (Job), Bell tower (CronJob), Beacon (DaemonSet), Vault (StatefulSet).
+
 ## Rewards (game mechanics, not Kubernetes features)
 
 - **Gold** from serving visitors pays for towers, machines, catapults and bells.
@@ -53,7 +60,7 @@ What the genre expects, and how Reconcile does it:
 
 - Waves with build phases between them, the first one winnable with the starting money: wave 1 needs one tower and you start with enough gold for it.
 - One new mechanic per wave, with the next wave previewed: the build banner names the idea and shows the coming visitor types.
-- Bends are the strategic spots: machine sites were placed by a script that keeps them off the road and checks that each build spot covers enough of it.
+- Bends are the strategic spots: you can build anywhere next to the road, so placing towers inside bends is the player's choice.
 - A boss every few waves: the last wave of each chapter.
 - Tower roles: single target (copy towers), splash (Job catapult, CronJob bell), slow (DaemonSet beacon), support/economy (StatefulSet vault).
 - 2–3 upgrade levels per stat, bought with a currency you earn.

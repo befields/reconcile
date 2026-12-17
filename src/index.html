@@ -28,14 +28,16 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
 #hud .brand{display:flex;align-items:center;gap:8px;font-weight:800}
 #hud .brand small{font-weight:400;color:var(--dim)}
 .logo{height:20px;display:block}
-[data-theme=dark] .logo.std,[data-theme=light] .logo.rev{display:none!important}
+/* the HUD is always dark wood, so it shows the logo with white letters; cards are light, so they show the standard logo */
 .it{display:flex;align-items:center;gap:5px;white-space:nowrap;font-weight:800;font-size:18px}
 .it svg{width:22px;height:22px;flex:none}
 #wave{font-size:15px;color:var(--dim);font-weight:700}
-#tools{position:absolute;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:320px}
+#tools{position:absolute;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:420px}
 #tools button{min-width:48px;padding:0 .6em;font-size:15px}
 #palette{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;padding:8px;max-width:210px}
 #palette:empty{display:none}
+#palette .locked{opacity:.55}
+#palette .room{font-size:12px;color:var(--dim);padding:2px 4px}
 #palette h3{margin:0;font-size:13px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 #palette button{display:flex;align-items:center;gap:8px;text-align:left;font-size:15px;line-height:1.15}
 #palette button small{display:block;font-weight:400;font-size:12px;color:var(--dim)}
@@ -117,6 +119,10 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
   #banner{width:calc(100% - 20px);min-width:0;bottom:124px;max-height:36%;overflow:auto}
   #palette{bottom:64px;flex-direction:row;max-width:none}
   #palette h3{display:none}
+  #palette button:disabled,#palette .room,#tools .zoom{display:none}
+  #palette{max-width:calc(100% - 20px);overflow-x:auto;flex-wrap:nowrap;padding:5px}
+  #palette button{flex:0 0 auto;white-space:nowrap;font-size:13px;padding:4px 9px;min-height:40px}
+  #palette button small{display:none}
   #ticker{bottom:124px;max-width:calc(100% - 20px)}
   #ticker .msg,#ticker .nm{display:none}
   .it{font-size:15px}
@@ -129,7 +135,7 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
   <canvas id="board" tabindex="0" aria-label="The island map. Use arrow keys to move between stone circles and machine sites, Enter to use one."></canvas>
   <div id="float"></div>
   <div id="hud" class="panel" aria-live="off">
-    <div class="brand"><!--RH--><img class="logo rev" alt="Red Hat" src="%%LOGO_REVERSE%%"><img class="logo std" alt="Red Hat" src="%%LOGO_STANDARD%%"><!--/RH--><span>Reconcile</span> <small id="chName"></small></div>
+    <div class="brand"><!--RH--><img class="logo" alt="Red Hat" src="%%LOGO_REVERSE%%"><!--/RH--><span>Reconcile</span> <small id="chName"></small></div>
     <div class="it" title="Hearts: unhappy visitors cost one each"><svg viewBox="0 0 24 24"><path fill="#ff5a6a" stroke="#600" stroke-width="1.5" d="M12 21s-8-5.3-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.7-8 11-8 11z"/></svg><span id="hearts">10</span></div>
     <div class="it" title="Gold"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ffc94a" stroke="#7a5200" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="#c98a1a" stroke-width="2"/></svg><span id="gold">0</span></div>
     <div class="it" title="Stars: earn them by answering questions, spend them on upgrades"><svg viewBox="0 0 24 24"><path fill="#ffe066" stroke="#7a5200" stroke-width="1.5" d="M12 2l3 6.5 7 .8-5.2 4.8 1.5 7L12 17.6 5.7 21l1.5-7L2 9.3l7-.8z"/></svg><span id="stars">0</span></div>
@@ -141,6 +147,9 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
     <button id="bPause" title="Pause (P)" aria-label="Pause">II</button>
     <button id="bTheme" title="Day or night (L)">Night</button>
     <button id="bMotion" title="Pause motion (M)">Motion on</button>
+    <button id="bSound" title="Sound and music (S)" aria-label="Sound on">🔊</button>
+    <button id="bZoomIn" class="zoom" title="Zoom in (mouse wheel; drag with the right button to move)" aria-label="Zoom in">＋</button>
+    <button id="bZoomOut" class="zoom" title="Zoom out" aria-label="Zoom out">－</button>
     <button id="bMenu" title="Chapters (Esc)">☰</button>
   </div>
   <div id="palette" class="panel"></div>
@@ -153,7 +162,7 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
 <div id="nogl"><div><h1>Reconcile needs 3D graphics (WebGL)</h1><p>Your browser has WebGL turned off or doesn't support it. Try another browser, or turn on hardware acceleration in your browser settings.</p></div></div>
 <script>
 window.RC_EDITION = "%%EDITION%%";
-window.RC_LOGO = '<!--RH--><img class="logo rev" alt="Red Hat" src="%%LOGO_REVERSE%%" style="height:28px"><img class="logo std" alt="Red Hat" src="%%LOGO_STANDARD%%" style="height:28px"><!--/RH-->';
+window.RC_LOGO = '<!--RH--><img class="logo" alt="Red Hat" src="%%LOGO_STANDARD%%" style="height:28px"><!--/RH-->';
 </script>
 <script>
 /*%%GAME_JS%%*/
