@@ -37,7 +37,7 @@ export function playWave(chId, wi, n, mult, skip='', ups) {
   set(false);
   if (G.has('cron') && skip!=='cron') placeBest('bell');
   // let the robot build before the wave
-  G.advance(3);
+  G.advance(12); // the build phase has no timer: let the robot finish
   const r = G.start();
   let k=0;
   while (S.phase==='wave' && k++<8000) {

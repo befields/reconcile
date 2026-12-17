@@ -34,7 +34,17 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
 #wave{font-size:15px;color:var(--dim);font-weight:700}
 #tools{position:absolute;right:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:420px}
 #tools button{min-width:48px;padding:0 .6em;font-size:15px}
-#palette{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;padding:8px;max-width:210px}
+#palette{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;padding:8px;max-width:300px;max-height:calc(100vh - 130px);overflow-y:auto}
+#palette .note{margin:0;font-size:12px;color:var(--dim);line-height:1.3}
+#palette .weapons{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#palette .weapons button{font-size:13px;padding:5px 6px;gap:5px}
+#palette .weapons button small{font-size:11px}
+#quickQ{position:absolute;right:14px;top:50%;transform:translateY(-50%) scale(.6);opacity:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:26px;padding:12px 16px;border-radius:18px;background:#ffd25a;color:#2a1d00;border:3px solid #fff;box-shadow:0 6px 24px rgba(0,0,0,.35);transition:transform .25s,opacity .25s;font-weight:800;cursor:pointer}
+#quickQ span{font-size:16px}#quickQ small{font-size:12px;font-weight:600}
+#quickQ.on{opacity:1;transform:translateY(-50%) scale(1);pointer-events:auto;animation:qq 1s ease-in-out infinite alternate}
+@keyframes qq{to{transform:translateY(-50%) scale(1.07)}}
+@media (prefers-reduced-motion: reduce){#quickQ.on{animation:none}}
+[data-motion=off] #quickQ.on{animation:none}
 #palette:empty{display:none}
 #palette .locked{opacity:.55}
 #palette .room{font-size:12px;color:var(--dim);padding:2px 4px}
@@ -123,6 +133,9 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
   #palette{max-width:calc(100% - 20px);overflow-x:auto;flex-wrap:nowrap;padding:5px}
   #palette button{flex:0 0 auto;white-space:nowrap;font-size:13px;padding:4px 9px;min-height:40px}
   #palette button small{display:none}
+  #palette .note{display:none}
+  #palette .weapons{display:contents}
+  #quickQ{top:auto;bottom:180px;font-size:20px}
   #ticker{bottom:124px;max-width:calc(100% - 20px)}
   #ticker .msg,#ticker .nm{display:none}
   .it{font-size:15px}
@@ -156,6 +169,7 @@ button.sel{outline:4px solid var(--focus);outline-offset:1px}
   <div id="plan" class="panel" aria-label="The plan"></div>
   <div id="banner" class="parch" aria-live="polite"></div>
   <div id="ticker" class="panel"></div>
+  <button id="quickQ" aria-label="Quick question"></button>
   <div id="toast" aria-live="polite"></div>
 </div>
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="cardTitle"><div id="card" class="parch"></div></div>

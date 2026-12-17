@@ -7,7 +7,7 @@ export const T = {
   dt: 0.05,
   build: 1.4,        // seconds for a tower (a copy) to go up
   warm: 3,           // warm-up after building, in chapters that have it
-  grab: 0.6,         // a cold tower with no readiness check turns a visitor away this often
+  grab: 0.35,        // a cold tower with no readiness check turns a visitor away this often
   rubble: 1.0,       // seconds a broken tower stays as rubble before the robot clears it
   evict: 4,          // seconds before copies on a lost machine are replaced (real default: 5 minutes)
   pull: 1.0,         // seconds before a missing model shows "can't get that model"
@@ -15,6 +15,7 @@ export const T = {
   loop: 0.5,         // how often the robot checks plan against reality
   range: 6.5, fire: 0.62,
   vaultRange: 7, vaultFire: 0.9, vaultDmg: 2.6,
+  gadgetFloor: 0.08, // weapon towers can't take a visitor below this share of its health
   jobRange: 7.5, jobFire: 1.1, jobShots: 6, jobDmg: 0.7, blast: 2.2,
   cronEvery: 8, cronShots: 2,
   beaconRange: 4.8, beaconSlow: 0.4,
@@ -24,12 +25,31 @@ export const T = {
   heartsNormal: 10,
 };
 
+// stronger visitors are slower and pay more gold
 export const KINDS = {
-  walker: { hp: 3, speed: 4.2, reward: 5, mem: 128 },
-  runner: { hp: 2, speed: 6.6, reward: 4, mem: 128 },
-  chunky: { hp: 7, speed: 3.1, reward: 9, mem: 256 },
-  boss:   { hp: 30, speed: 2.4, reward: 40, mem: 256 },
+  walker: { hp: 3, speed: 2.7, reward: 6, mem: 128 },
+  runner: { hp: 2, speed: 4.0, reward: 5, mem: 128 },
+  chunky: { hp: 7, speed: 2.0, reward: 12, mem: 256 },
+  raider: { hp: 3, speed: 2.8, reward: 10, mem: 128 },  // throws a bomb at one of your app's towers
+  brute:  { hp: 12, speed: 1.4, reward: 30, mem: 256 }, // the slow mini-boss at the end of every wave
+  boss:   { hp: 30, speed: 1.3, reward: 60, mem: 256 },
 };
+// Weapon towers (game-only gadgets, not Kubernetes objects). They unlock as you earn gold in total.
+// They wear visitors down, but only your app's towers (and its Jobs) can finish serving one.
+export const GADGETS = {
+  bolt:      { name: 'Bolt tower', icon: '🏹', cost: 35, unlock: 0, range: 6, fire: 0.5, dmg: 0.6, proj: 'bolt', what: 'Fast shots at one visitor.' },
+  goo:       { name: 'Goo tower', icon: '🟢', cost: 45, unlock: 40, range: 5.5, fire: 1.1, dmg: 0.25, slow: 0.5, slowT: 2.5, proj: 'goo', what: 'Sticky goo slows a visitor for a few seconds.' },
+  cannon:    { name: 'Cannon', icon: '💣', cost: 70, unlock: 120, range: 6.5, fire: 1.6, dmg: 1.2, splash: 2.0, proj: 'ball', what: 'Cannonballs hit everyone close together.' },
+  fire:      { name: 'Fire tower', icon: '🔥', cost: 65, unlock: 200, range: 5.5, fire: 1.0, dmg: 0.3, burn: 0.5, burnT: 3, proj: 'fire', what: 'Sets a visitor on fire for 3 seconds.' },
+  frost:     { name: 'Frost tower', icon: '❄️', cost: 75, unlock: 300, range: 4.5, fire: 2.4, dmg: 0.25, pulse: true, slow: 0.6, slowT: 1.6, proj: 'frost', what: 'A cold blast slows everyone around it.' },
+  mortar:    { name: 'Mortar', icon: '🎯', cost: 90, unlock: 420, range: 14, fire: 3.0, dmg: 1.8, splash: 2.6, proj: 'shell', what: 'Lobs big shells very far.' },
+  lightning: { name: 'Lightning tower', icon: '⚡', cost: 110, unlock: 560, range: 6, fire: 1.4, dmg: 0.9, chain: 3, proj: 'zap', what: 'Lightning jumps between 3 visitors.' },
+  laser:     { name: 'Laser tower', icon: '🔴', cost: 120, unlock: 720, range: 7, fire: 0.1, dmg: 0.09, ramp: true, proj: 'laser', what: 'A beam that burns hotter the longer it stays on one visitor.' },
+  sniper:    { name: 'Sniper tower', icon: '🔭', cost: 130, unlock: 900, range: 16, fire: 2.6, dmg: 3.5, strongest: true, proj: 'tracer', what: 'One huge shot at the strongest visitor, from far away.' },
+  bomber:    { name: 'Bomber drone', icon: '🛸', cost: 150, unlock: 1100, range: 3.2, fire: 1.8, dmg: 1.1, splash: 2.2, fly: 3.6, proj: 'bomb', what: 'Flies circles over the road and drops bombs.' },
+};
+// Job catapults and CronJob bells also unlock with gold earned (their Kubernetes lesson is in Chapter 7)
+export const WORKLOAD_UNLOCK = { job: 80, bell: 260 };
 // how hard each model version serves; versions 1 to 6 exist, 7 to 9 don't
 export const VERSION_DMG = { 1: 1, 2: 1.7, 3: 2.1, 4: 2.4, 5: 2.6, 6: 2.8 };
 export const versionExists = (v) => v >= 1 && v <= 6;
@@ -78,7 +98,7 @@ export function createGame(opts = {}) {
     daemon: { on: false },
     auto: { on: false, min: 4, max: 10, draftOn: false, draftMin: 4, draftMax: 10, acc: 0, recs: [] },
     stars: opts.stars ?? 0, ups: Object.assign({ dmg: 0, range: 0, rate: 0, blast: 0, slow: 0, coins: 0 }, opts.ups || {}),
-    spots: [], nextSpot: 1,
+    spots: [], nextSpot: 1, earned: 0, earnedBefore: opts.earned || 0,
     nextId: 1, bought: 0, loopAcc: 0, pending: 0, vaultPending: 0,
     misses: [], results: [], waveLeaks: 0, served: 0, events: [],
     snapshot: null, handTaps: 0, quizQueue: ch.quiz.slice(), quizDone: false, asked: [],
@@ -210,15 +230,20 @@ export function createGame(opts = {}) {
     // towers that were already running keep matching the plan's settings
     copies().forEach((t) => { if (t.state === 'up' && t.ver === S.plan.ver && t.mem === S.plan.mem && t.ready === S.plan.ready) t.tpl = tplKey(S.plan); });
     S.spawnList = [];
-    for (const gr of w.groups) for (let i = 0; i < gr.count; i++) S.spawnList.push({ at: gr.at + i * gr.gap, type: gr.type, path: Math.min(gr.path || 0, paths.length - 1) });
+    for (const gr of w.groups) for (let i = 0; i < gr.count; i++) S.spawnList.push({ at: (gr.at + i * gr.gap) * 0.8, type: gr.type, path: Math.min(gr.path || 0, paths.length - 1) });
     S.spawnList.sort((a, b) => a.at - b.at);
-    S.breaks = (w.breaks || []).slice();
+    // towers only break when a raider attacks them: each old break time sends a raider
+    S.breaks = [];
+    for (const at of w.breaks || []) S.spawnList.push({ at: Math.max(0, at - 3), type: 'raider', path: 0 });
+    // every wave ends with a slow mini-boss (boss waves have their own boss)
+    if (!w.boss && S.spawnList.length) S.spawnList.push({ at: Math.max(...S.spawnList.map((x) => x.at)) + 3, type: 'brute', path: 0 });
+    S.spawnList.sort((a, b) => a.at - b.at);
     S.downs = (w.nodeDown || []).map((d) => ({ ...d }));
     S.push = w.push ? { ...w.push } : null;
     S.snapshot = JSON.stringify({
       gold: S.gold, bought: S.bought, machines: S.machines.length, spots: S.spots, nextSpot: S.nextSpot, plan: S.plan, draft: S.draft, vault: S.vault, vaultStore: S.vaultStore, daemon: S.daemon,
       auto: { on: S.auto.on, min: S.auto.min, max: S.auto.max },
-      towers: S.towers.filter((t) => t.kind !== 'beacon' && t.state !== 'broken').map((t) => ({ kind: t.kind, spot: t.spot, machine: t.machine, x: t.x, z: t.z, ver: t.ver, mem: t.mem, ready: t.ready, tpl: t.tpl, by: t.by, ord: t.ord, name: t.name, shots: t.shots, cronT: t.cronT })),
+      towers: S.towers.filter((t) => t.kind !== 'beacon' && t.state !== 'broken').map((t) => ({ kind: t.kind, spot: t.spot, machine: t.machine, x: t.x, z: t.z, lv: t.lv, spent: t.spent, ver: t.ver, mem: t.mem, ready: t.ready, tpl: t.tpl, by: t.by, ord: t.ord, name: t.name, shots: t.shots, cronT: t.cronT })),
     });
     ev('wave-ready', { wi: S.wi });
   }
@@ -242,7 +267,11 @@ export function createGame(opts = {}) {
   api.memOn = memOn;
 
   const over = () => S.phase === 'won' || S.phase === 'lost' || S.phase === 'done';
-  const costOf = (kind) => (kind === 'job' ? T.costJob : kind === 'bell' ? T.costBell : T.costTower);
+  const costOf = (kind) => (GADGETS[kind] ? GADGETS[kind].cost : kind === 'job' ? T.costJob : kind === 'bell' ? T.costBell : T.costTower);
+  const earnedAll = () => S.earnedBefore + S.earned;
+  // what you can place: weapon towers and workloads unlock by gold earned in total
+  api.unlocked = (kind) => (GADGETS[kind] ? earnedAll() >= GADGETS[kind].unlock : kind in WORKLOAD_UNLOCK ? earnedAll() >= WORKLOAD_UNLOCK[kind] || has(kind === 'job' ? 'job' : 'cron') : true);
+  api.earned = earnedAll;
   // can a new tower go here? (on the island, off the road, near enough to reach it, not on another tower)
   api.canPlace = (x, z) => groundOk(x, z) && clearOf(x, z);
   api.roomLeft = roomLeft;
@@ -255,8 +284,17 @@ export function createGame(opts = {}) {
   api.placeAt = (x, z, kind = 'copy') => {
     if (over()) return { ok: false };
     if (!api.canPlace(x, z)) return { ok: false, reason: 'blocked' };
+    if (GADGETS[kind]) {
+      if (!api.unlocked(kind)) return { ok: false, reason: 'locked' };
+      const g = GADGETS[kind];
+      if (S.gold < g.cost) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
+      S.gold -= g.cost;
+      const sp = addSpot(x, z, 'player');
+      newTower(kind, sp.id, { lv: 1, spent: g.cost, by: 'hand' });
+      return { ok: true };
+    }
     if (kind === 'job' || kind === 'bell') {
-      if (!has(kind === 'job' ? 'job' : 'cron')) return { ok: false, reason: 'locked' };
+      if (!api.unlocked(kind)) return { ok: false, reason: 'locked' };
     } else if (!api.canHand()) {
       if (!S.plan.on) return { ok: false, reason: 'locked' };
       if (S.spots.filter((p) => p.by === 'player' && !towerOn(p.id)).length >= 6) return { ok: false, reason: 'marks' };
@@ -278,6 +316,7 @@ export function createGame(opts = {}) {
     const sp = spotById(spotId); if (!sp) return { ok: false };
     const t = towerOn(spotId);
     if (!t) { if (sp.by === 'player' && S.plan.on && !api.canHand()) { S.spots = S.spots.filter((p) => p !== sp); return { ok: true, unmark: true }; } return { ok: false }; }
+    if (GADGETS[t.kind]) return { ok: false, reason: 'gadget', tower: t.id };
     if (t.kind === 'copy' && !api.canHand()) { S.handTaps++; ev('hands-off', { spot: spotId, tower: true }); return { ok: false, reason: 'hands-off' }; }
     if (t.state !== 'broken' || t.kind !== 'copy') return { ok: false, reason: 'taken' };
     if (S.gold < T.costTower) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
@@ -286,6 +325,21 @@ export function createGame(opts = {}) {
     newTower('copy', spotId, { by: 'hand', machine: t.machine });
     return { ok: true };
   };
+
+  // weapon towers: upgrade to level 3, or sell for part of what you paid
+  api.towerUpgradeCost = (id) => { const t = S.towers.find((x) => x.id === id); return t && GADGETS[t.kind] && t.lv < 3 ? Math.round(GADGETS[t.kind].cost * 0.8 * t.lv) : null; };
+  api.upgradeTower = (id) => {
+    const t = S.towers.find((x) => x.id === id); const c = api.towerUpgradeCost(id);
+    if (c == null) return { ok: false, reason: 'max' };
+    if (S.gold < c) { ev('no-gold'); return { ok: false, reason: 'gold' }; }
+    S.gold -= c; t.lv++; t.spent += c; ev('upgrade-tower', { id }); return { ok: true };
+  };
+  api.sellValue = (id) => { const t = S.towers.find((x) => x.id === id); return t && GADGETS[t.kind] ? Math.round(t.spent * 0.6) : 0; };
+  api.sellTower = (id) => {
+    const t = S.towers.find((x) => x.id === id); if (!t || !GADGETS[t.kind]) return { ok: false };
+    S.gold += api.sellValue(id); t.state = 'gone'; S.spots = S.spots.filter((p) => p.id !== t.spot); ev('sell', { id }); return { ok: true };
+  };
+  api.towerById = (id) => S.towers.find((x) => x.id === id);
 
   // each extra machine in a chapter costs a bit more
   api.machineCost = () => T.costMachine + T.costMachineStep * S.bought;
@@ -350,12 +404,28 @@ export function createGame(opts = {}) {
     const right = choice === q.a;
     S.asked.push({ id, right });
     if (right) {
-      S.stars++; S.gold += 20;
+      S.stars++; S.gold += api.bigReward();
       const kind = POWERS[S.powerTurn++ % POWERS.length].id; S.power[kind]++;
       ev('star', { power: kind });
     }
     else { S.quizQueue.push(id); S.misses.push({ kind: 'quiz', id, q: q.q, right: q.opts[q.a], why: q.why }); }
     return { right, why: q.why, answer: q.opts[q.a] };
+  };
+  // between waves a right answer pays big: a star, gold and a power-up
+  api.bigReward = () => 50 + 10 * ch.n;
+  // quick questions pop up during a wave: this chapter's questions first, then earlier chapters' for review
+  S.quickQueue = [...ch.quiz, ...CHAPTERS.filter((c) => c.n < ch.n).flatMap((c) => c.quiz)];
+  api.quickReward = () => 15 + 5 * ch.n;
+  api.quickQuestion = () => { if (S.phase !== 'wave') return null; const id = S.quickQueue[0]; return id ? { id, ...QUIZ[id] } : null; };
+  api.answerQuick = (id, choice) => {
+    const q = QUIZ[id]; if (!q) return null;
+    S.quickQueue = S.quickQueue.filter((x) => x !== id);
+    const right = choice === q.a;
+    S.asked.push({ id, right, quick: true });
+    let power = null;
+    if (right) { S.gold += api.quickReward(); S.quickRight = (S.quickRight || 0) + 1; if (S.quickRight % 2 === 0) { power = POWERS[S.powerTurn++ % POWERS.length].id; S.power[power]++; } ev('quick-right', { power }); }
+    else { S.quickQueue.splice(Math.min(3, S.quickQueue.length), 0, id); S.misses.push({ kind: 'quiz', id, q: q.q, right: q.opts[q.a], why: q.why }); }
+    return { right, why: q.why, answer: q.opts[q.a], gold: right ? api.quickReward() : 0, power };
   };
   // power-ups: one-shot help during a wave (a game reward, not a Kubernetes feature)
   api.usePower = (id) => {
@@ -475,6 +545,9 @@ export function createGame(opts = {}) {
   const posOf = (r) => paths[r.path].at(r.d);
   const inRange = (t, p, rg) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 <= rg * rg;
 
+  // weapon-tower damage: wears a visitor down, but never finishes it
+  const gHit = (r, d) => { r.hp = Math.max(r.hp - d, Math.min(r.hp, r.max * T.gadgetFloor)); };
+
   function step(dt) {
     S.events.length = 0;
     const live = S.phase === 'wave';
@@ -531,11 +604,20 @@ export function createGame(opts = {}) {
     const slow = T.beaconSlow + 0.1 * S.ups.slow;
     const beacons = S.towers.filter((t) => t.kind === 'beacon' && t.state === 'up');
     for (const r of S.reqs) {
-      let sp = r.speed;
+      let sp = r.speed, cut = 0;
       r.slowed = false;
-      if (beacons.length) { const p = posOf(r); if (beacons.some((b) => inRange(b, p, T.beaconRange))) { sp *= 1 - slow; r.slowed = true; } }
+      if (beacons.length) { const p = posOf(r); if (beacons.some((b) => inRange(b, p, T.beaconRange))) cut = slow; }
+      if (r.slowT > 0) { r.slowT -= dt; cut = Math.max(cut, r.slowAmt); r.gooed = true; } else r.gooed = false;
+      if (cut > 0) { sp *= 1 - cut; r.slowed = true; }
+      if (r.burnT > 0) { r.burnT -= dt; gHit(r, r.burnDps * dt); }
       if (S.fx.freeze > 0) sp = 0;
       r.d += sp * dt;
+      // a raider throws its bomb at the first of your app's towers it gets close to
+      if (r.type === 'raider' && !r.thrown) {
+        const p = posOf(r);
+        const tg = S.towers.find((t) => (t.kind === 'copy' || t.kind === 'vault') && (t.state === 'up' || t.state === 'warming') && inRange(t, p, 7.5));
+        if (tg) { r.thrown = true; tg.state = 'broken'; tg.t = 0; ev('bomb', { from: r.id, to: tg.id }); ev('break', { id: tg.id }); }
+      }
     }
     for (const t of S.towers) {
       if (t.kind === 'copy' || t.kind === 'vault') {
@@ -560,6 +642,44 @@ export function createGame(opts = {}) {
         best.hp -= dmg; t.cd = fireOf(t) * (S.fx.boost > 0 ? 0.5 : 1);
         if (t.kind === 'vault') S.vaultStore[t.ord] = (S.vaultStore[t.ord] || 0) + 1;
         ev('shot', { from: t.id, to: best.id, kind: t.kind });
+      } else if (GADGETS[t.kind]) {
+        if (t.state !== 'up') continue;
+        const g = GADGETS[t.kind], lvMul = 1 + 0.5 * (t.lv - 1);
+        const rg = g.range + 0.6 * (t.lv - 1) + 0.6 * S.ups.range;
+        let ox = t.x, oz = t.z;
+        if (g.fly) { const a = S.t * 0.9 + t.id; ox = t.x + Math.cos(a) * g.fly; oz = t.z + Math.sin(a) * g.fly; t.fx = ox; t.fz = oz; }
+        const dmg = g.dmg * hpScale * dmgMul() * lvMul * (S.fx.boost > 0 ? 1.5 : 1);
+        const alive = S.reqs.filter((r) => r.hp > 0 && !r.done);
+        const near = alive.map((r) => ({ r, p: posOf(r) })).filter((x) => (x.p.x - ox) ** 2 + (x.p.z - oz) ** 2 <= rg * rg);
+        if (g.ramp) {
+          // laser: stays on one visitor and heats up
+          let cur = near.find((x) => x.r.id === t.tgt);
+          if (!cur) { cur = near.sort((a, b) => b.r.d - a.r.d)[0]; t.heat = 0; t.tgt = cur ? cur.r.id : null; if (cur) ev('beam', { from: t.id, to: cur.r.id }); }
+          if (cur) { t.heat = Math.min(3, (t.heat || 0) + dt); gHit(cur.r, dmg * (1 + t.heat) * dt / g.fire); }
+          continue;
+        }
+        t.cd -= dt; if (t.cd > 0) continue;
+        if (!near.length) continue;
+        const target = g.strongest ? near.sort((a, b) => b.r.hp - a.r.hp)[0] : near.sort((a, b) => b.r.d - a.r.d)[0];
+        t.cd = g.fire * (1 - 0.1 * S.ups.rate) * (1 - 0.08 * (t.lv - 1)) * (S.fx.boost > 0 ? 0.5 : 1);
+        if (g.pulse) {
+          for (const x of near) { gHit(x.r, dmg); x.r.slowT = g.slowT; x.r.slowAmt = Math.max(x.r.slowAmt || 0, g.slow); }
+          ev('pulse', { from: t.id, r: rg }); continue;
+        }
+        if (g.chain) {
+          const hit = [target]; let last = target;
+          while (hit.length < g.chain) { const nx = near.filter((x) => !hit.includes(x)).sort((a, b) => ((a.p.x - last.p.x) ** 2 + (a.p.z - last.p.z) ** 2) - ((b.p.x - last.p.x) ** 2 + (b.p.z - last.p.z) ** 2))[0]; if (!nx || (nx.p.x - last.p.x) ** 2 + (nx.p.z - last.p.z) ** 2 > 16) break; hit.push(nx); last = nx; }
+          hit.forEach((x, i) => gHit(x.r, dmg * (1 - 0.2 * i)));
+          ev('zap', { from: t.id, ids: hit.map((x) => x.r.id) }); continue;
+        }
+        if (g.splash) {
+          for (const x of alive) { const p = posOf(x); if ((p.x - target.p.x) ** 2 + (p.z - target.p.z) ** 2 <= g.splash * g.splash) gHit(x, dmg); }
+          ev('shot', { from: t.id, to: target.r.id, kind: t.kind, proj: g.proj, x: target.p.x, z: target.p.z, ox, oz, r: g.splash }); continue;
+        }
+        gHit(target.r, dmg);
+        if (g.slow) { target.r.slowT = g.slowT; target.r.slowAmt = Math.max(target.r.slowAmt || 0, g.slow); }
+        if (g.burn) { target.r.burnT = g.burnT; target.r.burnDps = g.burn * hpScale * dmgMul() * lvMul; }
+        ev('shot', { from: t.id, to: target.r.id, kind: t.kind, proj: g.proj });
       } else if (t.kind === 'job' || t.kind === 'bell') {
         if (t.state !== 'up') continue;
         if (t.kind === 'bell') { t.cronT -= dt; if (t.cronT <= 0) { t.cronT = T.cronEvery; t.shots = T.cronShots; ev('cron', { id: t.id }); } }
@@ -580,7 +700,7 @@ export function createGame(opts = {}) {
     const coinMul = (1 + 0.25 * S.ups.coins) * (S.fx.golden > 0 ? 2 : 1);
     for (const r of S.reqs) {
       if (r.done) continue;
-      if (r.hp <= 0) { r.done = true; const g2 = Math.round(KINDS[r.type].reward * coinMul); S.gold += g2; S.served++; ev('served', { id: r.id, type: r.type, reward: g2 }); }
+      if (r.hp <= 0) { r.done = true; const g2 = Math.round(KINDS[r.type].reward * coinMul); S.gold += g2; S.earned += g2; S.served++; ev('served', { id: r.id, type: r.type, reward: g2 }); }
       else if (r.d >= paths[r.path].len) { r.done = true; S.hearts -= r.type === 'boss' ? 5 : 1; S.waveLeaks++; ev('leak', { id: r.id, path: r.path }); }
     }
     S.reqs = S.reqs.filter((r) => !r.done);

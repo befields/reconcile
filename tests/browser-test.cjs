@@ -63,7 +63,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await page.mouse.click(p.x, p.y); await wait(200);
     check(await page.evaluate(() => RC.G.copies().length === 1), 'tapping the ground next to the road builds a tower');
     const roster = await page.$eval('#palette', (e) => e.innerText);
-    check(/Catapult/.test(roster) && /Unlocks in Chapter 7/.test(roster) && /Vault/.test(roster), 'the build panel lists every tower type, with when each unlocks');
+    check(/Catapult/.test(roster) && /Bolt tower/.test(roster) && /Bomber drone/.test(roster) && /🔒 at \d+ gold earned/.test(roster), 'the build panel lists the towers and weapons, with the gold each needs to unlock');
     check(await page.evaluate(() => document.querySelectorAll('#hud img[alt="Red Hat"]').length === 1), 'HUD shows one Red Hat logo (the white-letter one)');
     // the menu can be closed again without losing the game
     await page.click('#bMenu'); await wait(200);
@@ -76,6 +76,26 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await page.click('#bStart'); await wait(300);
     await page.evaluate(() => RC.step(4));
     await wait(400);
+    // a weapon: place a Bolt tower, tap it, upgrade it
+    const bp = await page.evaluate(() => { RC.G.S.gold += 300; const s = RC.G.suggest(); const r = RC.G.placeAt(s.x, s.z, 'bolt'); return r.ok ? RC.V().toScreen(s.x, 1, s.z) : null; });
+    check(!!bp, 'a Bolt tower can be placed next to the road');
+    await page.evaluate(() => RC.step(1)); await wait(300);
+    const boltId = await page.evaluate(() => RC.G.S.towers.find((t) => t.kind === 'bolt').id);
+    await page.evaluate((id) => RC.towerCard(id), boltId); await wait(200);
+    check(await page.evaluate(() => RC.modal() === 'tower' && /Upgrade/.test(document.getElementById('card').innerText)), 'tapping a weapon opens its upgrade and sell card');
+    await page.click('[data-tup]'); await wait(200);
+    check(await page.evaluate((id) => RC.G.towerById(id).lv === 2, boltId), 'upgrading a weapon raises its level');
+    await page.click('[data-close]'); await wait(200);
+    // a quick question pops up during the wave; a right answer pays gold
+    check(await page.evaluate(() => RC.quick()), 'a quick question bubble appears during a wave');
+    const g0 = await page.evaluate(() => RC.G.S.gold);
+    await page.click('#quickQ'); await wait(300);
+    check(await page.evaluate(() => RC.modal() === 'quiz' && /Quick question/.test(document.getElementById('card').innerText)), 'the bubble opens a quick question, and play pauses');
+    const qa0 = await page.evaluate(() => RC.G.quickQuestion().a);
+    await page.click(`[data-ans="${qa0}"]`); await wait(800);
+    check(await page.evaluate((g) => RC.G.S.gold === g + RC.G.quickReward(), g0), 'a right quick answer pays gold');
+    await page.click('[data-close]'); await wait(200);
+    await page.evaluate(() => RC.step(2)); await wait(300);
     await page.screenshot({ path: path.join(out, 'meadow-wave.png') });
     await page.evaluate(() => { for (let i = 0; i < 60 && RC.G.S.phase === 'wave'; i++) RC.step(2); });
     await wait(1200);
@@ -140,7 +160,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   for (const [id, i, vp, scheme] of shots) {
     const { page, errors } = await open('reconcile.html', vp, scheme);
     await page.evaluate((n, dark) => { RC.startChapter(n, { quiet: true }); if (dark) document.getElementById('bTheme').click(); }, i, scheme === 'dark');
-    await page.evaluate(() => { RC.G.S.gold = 9999; RC.G.S.phase = 'build'; for (let i = 0; i < 3; i++) RC.G.buyMachine(); RC.G.setDraft('want', 8); RC.G.apply(); RC.step(6); RC.G.start(); RC.step(6); });
+    await page.evaluate(() => { RC.G.S.gold = 9999; RC.G.S.phase = 'build'; for (let i = 0; i < 3; i++) RC.G.buyMachine(); RC.G.setDraft('want', 8); RC.G.apply(); RC.step(6); RC.G.S.earnedBefore = 99999; for (const k of ['goo', 'cannon', 'fire', 'frost', 'mortar', 'lightning', 'laser', 'sniper', 'bomber', 'bolt']) { const p = RC.G.suggest(); if (p) RC.G.placeAt(p.x, p.z, k); } RC.step(4); RC.G.start(); RC.step(6); });
     await wait(1500);
     await page.screenshot({ path: path.join(out, `${id}-${vp.width}-${scheme}.png`) });
     check(errors.length === 0, `${id}: no errors (${errors.slice(0, 2).join(' | ')})`);

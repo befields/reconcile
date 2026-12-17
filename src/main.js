@@ -1,5 +1,5 @@
 // Reconcile: the game screen. Rules are in sim.js, the 3D world in scene.js, chapters and questions in chapters.js.
-import { createGame, CHAPTERS, QUIZ, UPGRADES, POWERS, T, KINDS, versionExists } from './sim.js';
+import { createGame, CHAPTERS, QUIZ, UPGRADES, POWERS, T, KINDS, versionExists, GADGETS, WORKLOAD_UNLOCK } from './sim.js';
 import { createScene } from './scene.js';
 import { createAudio } from './sound.js';
 
@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const STORE = 'reconcile-v3';
 // booth mode (add ?booth to the address): every chapter is open, nothing is saved, each visitor starts fresh
 const BOOTH = /[?&#]booth\b/.test(location.search + location.hash);
-const SAVE = Object.assign({ theme: 'light', motion: true, sound: true, easy: false, stars: 0, ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
+const SAVE = Object.assign({ theme: 'light', motion: true, sound: true, easy: false, stars: 0, earned: 0, ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
 const save = () => { if (BOOTH) return; try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch (e) {} };
 // Easy slows the whole game down evenly: same rules and same balance, more time to read and react
 const EASY_SPEED = 0.6;
@@ -47,7 +47,7 @@ function toggleSound() {
 const canvas = $('#board');
 let V;
 try { V = createScene(canvas); } catch (e) { $('#nogl').style.display = 'flex'; throw e; }
-document.documentElement.dataset.theme = SAVE.theme;
+document.documentElement.dataset.theme = SAVE.theme; document.documentElement.dataset.motion = SAVE.motion ? 'on' : 'off';
 V.setNight(SAVE.theme === 'dark'); V.setMotion(!reduceMotion()); V.setTilt(!reduceMotion());
 
 let G = null, chIndex = 0, speed = 1, paused = false, modal = null, placeKind = 'copy', hover = null, lastEvents = [];
@@ -59,7 +59,8 @@ function startChapter(i, opts = {}) {
   chIndex = i;
   playing = !opts.quiet;
   const ch = CHAPTERS[i];
-  G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, seed: 7 });
+  G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, earned: SAVE.earned || 0, seed: 7 });
+  quickNext = 14; quickShown = null; seenUnlock = new Set(ROSTER.filter((r) => G.unlocked(r.k)).map((r) => r.k));
   V.loadChapter(ch);
   AUDIO.chapter(ch.n, ['swamp', 'volcano', 'caves'].includes(ch.id));
   V.setNight(SAVE.theme === 'dark');
@@ -87,7 +88,7 @@ function frame(now) {
     time += running ? dt : dt * 0.2;
     V.sync(G, running ? dt * speed : 0, time, events);
     pollPad();
-    if (running) renderLive();
+    if (running) { renderLive(); quickTick(dt * speed * (SAVE.easy ? EASY_SPEED : 1)); }
     AUDIO.setLevel(G.S.phase === 'wave' ? (G.wave().boss ? 2 : 1) : 0);
   }
   V.render();
@@ -101,7 +102,13 @@ function handleEvents(events) {
     if (snd) SFX(snd);
     if (e.type === 'won') { SFX('win'); setTimeout(() => waveWon(), 500); }
     if (e.type === 'lost') { SFX('lose'); setTimeout(() => waveLost(), 300); }
-    if (e.type === 'break') toast('A tower broke!');
+    if (e.type === 'break') toast('💥 A raider\'s bomb broke a tower!');
+    if (e.type === 'bomb' && !G.S._bombToast) { G.S._bombToast = 1; toast('Watch out: raiders throw bombs at towers near the road.'); }
+    if (e.type === 'zap') SFX('zap');
+    if (e.type === 'pulse') SFX('click');
+    if (e.type === 'upgrade-tower') SFX('power');
+    if (e.type === 'sell') SFX('coin');
+    if (e.type === 'served' || e.type === 'won' || e.type === 'lost') saveEarned();
     if (e.type === 'node-down') toast('⚡ A machine lost power!');
     if (e.type === 'node-up') toast('The machine is back. (It comes back empty.)');
     if (e.type === 'push') toast(`A teammate set Model to ${e.version}…`);
@@ -117,6 +124,7 @@ function handleEvents(events) {
     if (e.type === 'no-gold') toast('Not enough gold.');
     if (e.type === 'power') toast(`${POWERS.find((p) => p.id === e.id).name}!`);
   }
+  if (events.some((e) => e.type === 'served')) checkUnlocks();
   if (events.some((e) => ['build', 'ready', 'remove', 'machine', 'break', 'node-down', 'node-up', 'apply', 'autoscale', 'oom', 'pullfail', 'evict', 'daemon'].includes(e.type))) { renderPlan(); renderPalette(); }
 }
 function floatGold(e) {
@@ -164,37 +172,77 @@ function renderLive() {
   if (S.vault.want || G.has('vault')) renderPlanStatus();
 }
 
-// every kind of tower in the game; each one unlocks in the chapter that teaches it
+// every kind of tower in the game. Weapons and workloads unlock by the total gold you have earned; Beacons and Vaults come from the plan.
 const ROSTER = [
-  { k: 'copy', icon: '🏰', name: 'Tower', word: 'pod', ch: 1, what: 'Serves one visitor at a time. Its crystal colour is its model.' },
-  { k: 'job', icon: '🪨', name: 'Catapult', word: 'Job', ch: 7, tool: 'job', cost: () => T.costJob, what: 'Hits a whole group. Fires 6 volleys, then its job is done.' },
-  { k: 'bell', icon: '🔔', name: 'Bell tower', word: 'CronJob', ch: 7, tool: 'cron', cost: () => T.costBell, what: `Fires a volley every ${T.cronEvery} s, again and again.` },
-  { k: 'beacon', icon: '🔮', name: 'Beacon', word: 'DaemonSet', ch: 8, tool: 'daemon', what: 'Slows visitors near it. One goes on every machine, from the plan.' },
-  { k: 'vault', icon: '🏦', name: 'Vault', word: 'StatefulSet', ch: 9, tool: 'vault', what: 'A strong tower that stores gold and keeps it when replaced. Set in the plan.' },
+  { k: 'copy', icon: '🏰', name: 'App tower', word: 'pod', what: 'Serves one visitor at a time. Its crystal colour is its model. Only app towers (and Vaults, catapults and bells) serve visitors.' },
+  { k: 'job', icon: '🪨', name: 'Catapult', word: 'Job', cost: () => T.costJob, unlock: WORKLOAD_UNLOCK.job, what: 'Hits a whole group. Fires 6 volleys, then its job is done.' },
+  { k: 'bell', icon: '🔔', name: 'Bell tower', word: 'CronJob', cost: () => T.costBell, unlock: WORKLOAD_UNLOCK.bell, what: `Fires a volley every ${T.cronEvery} s, again and again.` },
+  { k: 'beacon', icon: '🔮', name: 'Beacon', word: 'DaemonSet', tool: 'daemon', what: 'Slows visitors near it. One goes on every machine, from the plan.' },
+  { k: 'vault', icon: '🏦', name: 'Vault', word: 'StatefulSet', tool: 'vault', what: 'A strong tower that stores gold and keeps it when replaced. Set in the plan.' },
+  ...Object.entries(GADGETS).map(([k, g]) => ({ k, icon: g.icon, name: g.name, weapon: true, cost: () => g.cost, unlock: g.unlock, what: g.what })),
 ];
+let seenUnlock = new Set();
+function checkUnlocks() {
+  for (const r of ROSTER) if (r.unlock != null && !seenUnlock.has(r.k) && G.unlocked(r.k)) { seenUnlock.add(r.k); toast(`🔓 Unlocked: ${r.icon} ${r.name}!`); SFX('power'); renderPalette(); }
+}
+function saveEarned() { if (!G || BOOTH) return; const e = G.earned(); if (e > (SAVE.earned || 0)) { SAVE.earned = e; save(); } }
 function renderPalette() {
   const p = $('#palette');
   if (!G || G.S.phase === 'done') { p.innerHTML = ''; return; }
-  const S = G.S, n = chIndex + 1;
-  const rows = [];
-  let place = [];
+  const S = G.S;
+  const rows = [], weapons = [];
+  const place = [];
+  const earned = G.earned();
   for (const r of ROSTER) {
-    const open = n >= r.ch && (r.k === 'copy' || G.has(r.tool));
-    const known = n > r.ch || (n === r.ch && S.wi > 0) || (r.k === 'copy' && S.plan.on);
-    const name = `${r.name}${known ? ` (${r.word})` : ''}`;
+    if (r.tool && !G.has(r.tool)) continue;              // Beacons and Vaults appear in the chapters that teach them
+    const open = r.unlock == null || G.unlocked(r.k);
     let sub, canPick = false;
-    if (!open) sub = n < r.ch ? `Unlocks in Chapter ${r.ch}` : 'Not used in this wave';
-    else if (r.k === 'copy') { if (G.canHand()) { sub = `${T.costTower} gold · tap next to the road`; canPick = true; } else if (S.plan.on) { sub = 'The robot builds these from the plan. Tap the map to mark a spot.'; canPick = true; } else sub = 'Not used in this wave'; }
-    else if (r.cost) { sub = `${r.cost()} gold · tap next to the road`; canPick = true; }
+    if (!open) sub = `🔒 at ${r.unlock} gold earned (${earned})`;
+    else if (r.k === 'copy') { if (G.canHand()) { sub = `${T.costTower} gold · needs machine room`; canPick = true; } else if (S.plan.on) { sub = 'The robot builds these from the plan. Tap the map to mark a spot.'; canPick = true; } else sub = 'Not used in this wave'; }
+    else if (r.cost) { sub = `${r.cost()} gold`; canPick = true; }
     else sub = r.k === 'beacon' ? 'Turn it on in the plan' : 'Set how many in the plan';
     if (canPick) place.push(r.k);
-    rows.push(`<button ${canPick ? `data-place="${r.k}"` : 'disabled'} class="${placeKind === r.k && canPick ? 'sel' : ''} ${open ? '' : 'locked'}" title="${esc(r.what)}${canPick ? ` (key ${place.length})` : ''}">${r.icon}<span>${esc(name)}<small>${esc(sub)}</small></span></button>`);
+    const key = canPick && place.length <= 10 ? ` (key ${place.length % 10})` : '';
+    const name = r.word ? `${r.name} (${r.word})` : r.name;
+    const btn = `<button ${canPick ? `data-place="${r.k}"` : 'disabled'} class="${placeKind === r.k && canPick ? 'sel' : ''} ${open ? '' : 'locked'}" title="${esc(r.what)}${key}">${r.icon}<span>${esc(name)}<small>${esc(sub)}</small></span></button>`;
+    (r.weapon ? weapons : rows).push(btn);
   }
   if (!place.includes(placeKind)) placeKind = place[0] || 'copy';
   V.setPlacing(place.length > 0);
-  const used = S.towers.filter((t) => t.kind !== 'beacon' && t.machine && !S.machines.find((m) => m.id === t.machine)?.down).length;
-  const machineBtn = G.canMachine() ? `<button id="bBuyMachine" class="gold" title="Each machine has room for 4 towers">🖥️<span>Buy a machine · ${G.machineCost()} gold<small>Room for 4 more towers</small></span></button>` : '';
-  p.innerHTML = `<h3>Build</h3>${rows.join('')}<div class="room">🖥️ ${S.machines.length} machine${S.machines.length > 1 ? 's' : ''} · room used ${used}/${used + G.roomLeft()}</div>${machineBtn}`;
+  const used = S.towers.filter((t) => t.machine && !S.machines.find((m) => m.id === t.machine)?.down && t.state !== 'gone').length;
+  const machineBtn = G.canMachine() ? `<button id="bBuyMachine" class="gold" title="Each machine has room for 4 app towers">🖥️<span>Buy a machine · ${G.machineCost()} gold<small>Room for 4 more app towers</small></span></button>` : '';
+  p.innerHTML = `<h3>Your app</h3>${rows.join('')}<div class="room">🖥️ ${S.machines.length} machine${S.machines.length > 1 ? 's' : ''} · room used ${used}/${used + G.roomLeft()}</div>${machineBtn}
+    <h3>Weapons</h3><p class="note">Weapons wear visitors down. Only your app serves them, so you still need app towers. Weapons need no machine room. Tap one to upgrade or sell it.</p><div class="weapons">${weapons.join('')}</div>`;
+  paletteKeys = place;
+}
+let paletteKeys = [];
+
+// tap a weapon to upgrade or sell it
+function towerCard(id) {
+  const t = G.towerById(id); if (!t) return;
+  const g = GADGETS[t.kind], up = G.towerUpgradeCost(id), sell = G.sellValue(id);
+  openModal(`<h1 id="cardTitle">${g.icon} ${esc(g.name)} · level ${t.lv}</h1><p>${esc(g.what)}</p>
+    <p>${up != null ? `Upgrade to level ${t.lv + 1}: more damage${t.lv === 1 ? ' and range' : ', range and speed'}.` : 'Fully upgraded.'}</p>
+    <div class="btns">${up != null ? `<button class="gold" data-tup="${id}" ${G.S.gold < up ? 'disabled' : ''} data-autofocus>⬆ Upgrade · ${up} gold</button>` : ''}<button data-tsell="${id}">Sell · +${sell} gold</button><button class="key" data-close>Close</button></div>`, 'tower');
+}
+
+// quick questions pop up during a wave: answer for gold (and a power-up every second right answer)
+let quickNext = 14, quickShown = null;
+function quickTick(dt) {
+  const S = G.S, bub = $('#quickQ');
+  if (S.phase !== 'wave') { if (quickShown) { quickShown = null; bub.classList.remove('on'); } return; }
+  if (quickShown) { quickShown.left -= dt; if (quickShown.left <= 0) { quickShown = null; bub.classList.remove('on'); quickNext = 12; } return; }
+  quickNext -= dt;
+  if (quickNext <= 0 && G.quickQuestion()) {
+    quickShown = { left: 10 };
+    bub.innerHTML = `❓ <span>Quick question! <b>+${G.quickReward()} gold</b></span><small>tap or press Q</small>`;
+    bub.classList.add('on'); SFX('click');
+  }
+}
+function askQuick() {
+  const q = G.quickQuestion(); if (!q || !quickShown) return;
+  quickShown = null; $('#quickQ').classList.remove('on'); quickNext = 20;
+  quizCard(q, () => renderAll(), 'quick');
 }
 
 // on phones the plan folds away during a wave; tap its title to open or fold it
@@ -338,7 +386,7 @@ function handsOff() {
 
 function quizCard(qd, onDone, mode = 'wave') {
   const order = qd.opts.map((o, i) => i);
-  openModal(`<h1 id="cardTitle">${mode === 'check' ? 'Knowledge check' : 'Question for a star ★'}</h1>${mode === 'check' ? `<p style="font-size:14px">${qd.progress}</p>` : ''}<p style="font-size:20px"><b>${esc(qd.q)}</b></p>
+  openModal(`<h1 id="cardTitle">${mode === 'check' ? 'Knowledge check' : mode === 'quick' ? `Quick question · +${G.quickReward()} gold` : `Big question · ★ + ${G.bigReward()} gold + power-up`}</h1>${mode === 'check' ? `<p style="font-size:14px">${qd.progress}</p>` : ''}<p style="font-size:20px"><b>${esc(qd.q)}</b></p>
     <div class="opts">${order.map((i) => `<button data-ans="${i}">${'ABC'[i]}. ${esc(qd.opts[i])}</button>`).join('')}</div>`, 'quiz');
   modal.quiz = { qd, onDone, mode };
 }
@@ -347,13 +395,22 @@ function answerQuiz(i) {
   const right = i === qd.a;
   SFX(right ? 'right' : 'wrong');
   $('#card').querySelectorAll('[data-ans]').forEach((b) => { b.disabled = true; const k = +b.dataset.ans; if (k === qd.a) b.classList.add('right'); else if (k === i) b.classList.add('wrong'); });
-  if (mode === 'wave') {
+  if (mode === 'quick') {
+    const res = G.answerQuick(qd.id, i);
+    renderHud();
+    if (res.right) {
+      const p = res.power ? POWERS.find((x) => x.id === res.power) : null;
+      setTimeout(() => openModal(`<h1 id="cardTitle">Right! +${res.gold} gold</h1><p>${esc(qd.why)}</p>${p ? `<p>Bonus power-up: <b>${esc(p.name)}</b></p>` : '<p>Get the next one right for a bonus power-up.</p>'}<div class="btns"><button class="key" data-close data-autofocus>Back to the wave</button></div>`, 'right', onDone), 500);
+    } else {
+      setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>This question will come back soon.</p>`, 'Got it', onDone), 500);
+    }
+  } else if (mode === 'wave') {
     const res = G.answer(qd.id, i);
     renderHud();
     if (res.right) {
       wrongStreak = 0;
       const p = POWERS[(G.S.powerTurn - 1) % POWERS.length];
-      setTimeout(() => openModal(`<h1 id="cardTitle">Right! ★</h1><p>${esc(qd.why)}</p><p>You earned <b>1 star</b>, <b>20 gold</b> and a power-up: <b>${esc(p.name)}</b> (${esc(p.desc)})</p><div class="btns"><button class="key" data-close data-autofocus>Nice</button><button class="gold" id="bUps2">Spend stars</button></div>`, 'right', onDone), 600);
+      setTimeout(() => openModal(`<h1 id="cardTitle">Right! ★</h1><p>${esc(qd.why)}</p><p>You earned <b>1 star</b>, <b>${G.bigReward()} gold</b> and a power-up: <b>${esc(p.name)}</b> (${esc(p.desc)})</p><div class="btns"><button class="key" data-close data-autofocus>Nice</button><button class="gold" id="bUps2">Spend stars</button></div>`, 'right', onDone), 600);
     } else {
       setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>This question will come back later in the chapter.</p>`, 'Got it', onDone), 600);
     }
@@ -390,7 +447,7 @@ function chapterEnd(firstTry) {
   if (!SAVE.mastered.includes(ch.id)) SAVE.mastered.push(ch.id);
   const total = S.results.reduce((a, r) => a + (r ? r.stars : 0), 0);
   SAVE.best[ch.id] = Math.max(SAVE.best[ch.id] || 0, total);
-  SAVE.stars = S.stars; SAVE.ups = S.ups; SAVE.power = S.power;
+  SAVE.stars = S.stars; SAVE.ups = S.ups; SAVE.power = S.power; if (!BOOTH) SAVE.earned = Math.max(SAVE.earned || 0, G.earned());
   save();
   const misses = S.misses.filter((m, i, a) => a.findIndex((x) => (x.id || x.wave || x.q) === (m.id || m.wave || m.q)) === i);
   const nextCh = CHAPTERS[chIndex + 1];
@@ -420,6 +477,9 @@ document.addEventListener('click', (e) => {
   if (t.dataset.close != null) { closeModal(); return; }
   if (t.dataset.ans != null && modal && modal.quiz) { answerQuiz(+t.dataset.ans); return; }
   if (t.dataset.up) { G.buyUpgrade(t.dataset.up); SAVE.stars = G.S.stars; SAVE.ups = G.S.ups; save(); const back = modal.onClose; modal = null; upgradesCard(back); renderHud(); return; }
+  if (t.dataset.tup) { G.upgradeTower(+t.dataset.tup); const id = +t.dataset.tup; modal = null; towerCard(id); renderHud(); return; }
+  if (t.dataset.tsell) { G.sellTower(+t.dataset.tsell); closeModal(); renderAll(); return; }
+  if (t.id === 'quickQ' || t.closest('#quickQ')) { askQuick(); return; }
   if (t.dataset.place) { placeKind = t.dataset.place; renderPalette(); return; }
   if (t.dataset.power) { G.usePower(t.dataset.power); liveKey = ''; return; }
   if (t.dataset.nudge) { G.nudge(t.dataset.nudge, +t.dataset.d); renderPlan(); return; }
@@ -464,6 +524,7 @@ function doStart() {
   renderAll();
 }
 function askQuestion() {
+  if (G && G.S.phase === 'wave') { askQuick(); return; }
   const q = G.question(); if (!q) return;
   quizCard(q, () => { renderAll(); });
 }
@@ -475,7 +536,7 @@ function toggleTheme() {
 }
 function toggleMotion() {
   SAVE.motion = !SAVE.motion; save();
-  V.setMotion(!reduceMotion()); V.setTilt(!reduceMotion());
+  V.setMotion(!reduceMotion()); V.setTilt(!reduceMotion()); document.documentElement.dataset.motion = SAVE.motion ? 'on' : 'off';
   $('#bMotion').textContent = SAVE.motion ? 'Motion on' : 'Motion off';
 }
 
@@ -485,6 +546,7 @@ function useTarget(tg) {
   if (!tg || !G || modal) return;
   if (tg.kind === 'spot') {
     const r = G.tapSpot(tg.id);
+    if (r.reason === 'gadget') { towerCard(r.tower); return; }
     if (r.unmark) toast('Mark removed.');
     else if (r.ok) SFX('build');
     renderAll(); return;
@@ -494,7 +556,9 @@ function useTarget(tg) {
     const r = G.placeAt(tg.x, tg.z, kind);
     if (r.ok) { SFX('build'); if (r.mark) toast('Spot marked: the robot builds here next time it needs one.'); }
     else if (r.reason === 'blocked') { SFX('no'); const d = G.roadDist(tg.x, tg.z); toast(d < 1.7 ? "That's the road: visitors walk there. Build next to it." : d > 9 ? 'Too far from the road for a tower to reach. Build closer.' : 'Too close to another tower (or the gate or shop).'); }
+    else if (r.reason === 'gold') { SFX('no'); }
     else if (r.reason === 'room') { SFX('no'); toast(G.canMachine() ? 'Your machines are full (4 towers each). Buy a machine for more room.' : 'Your machine is full: it has room for 4 towers.'); }
+    else if (r.reason === 'locked' && kind !== 'copy') toast('Not unlocked yet: earn more gold.');
     else if (r.reason === 'locked') toast(G.S.plan.on ? 'The robot builds towers now. Change the plan instead.' : 'Pick something to build first.');
     else if (r.reason === 'marks') toast('You have 6 marked spots waiting already.');
     renderAll();
@@ -544,7 +608,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (modal) {
     if (modal.quiz && ['1', '2', '3', 'a', 'b', 'c'].includes(k.toLowerCase())) { const i = { 1: 0, 2: 1, 3: 2, a: 0, b: 1, c: 2 }[k.toLowerCase()]; const btn = $(`#card [data-ans="${i}"]`); if (btn && !btn.disabled) answerQuiz(i); e.preventDefault(); return; }
-    if (k === 'Escape' && (['intro', 'right', 'ups'].includes(modal.kind) || (modal.kind === 'title' && playing))) { closeModal(); e.preventDefault(); }
+    if (k === 'Escape' && (['intro', 'right', 'ups', 'tower'].includes(modal.kind) || (modal.kind === 'title' && playing))) { closeModal(); e.preventDefault(); }
     if (k === 'l' || k === 'L') toggleTheme();
     if (k === 'm' || k === 'M') toggleMotion();
     if (k === 's' || k === 'S') toggleSound();
@@ -567,7 +631,7 @@ document.addEventListener('keydown', (e) => {
   else if (lk === 'm') toggleMotion();
   else if (lk === 's') toggleSound();
   else if (k === 'Escape') titleScreen();
-  else if (['1', '2', '3'].includes(k)) { const b = document.querySelectorAll('#palette [data-place]')[+k - 1]; if (b) b.click(); }
+  else if (/^[0-9]$/.test(k)) { const pk = paletteKeys[(+k + 9) % 10]; if (pk) { placeKind = pk; renderPalette(); } }
   else if (['z', 'x', 'c'].includes(lk)) { G.usePower(POWERS['zxc'.indexOf(lk)].id); liveKey = ''; }
 });
 
@@ -598,6 +662,7 @@ function pollPad() {
 // for tests
 window.RC = {
   get G() { return G; }, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
+  quick: () => { quickNext = 0; quickTick(0); return !!quickShown; }, askQuick, towerCard,
   modal: () => modal && modal.kind, clock: () => loopClock, audio: () => AUDIO.state(), closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
   step: (sec) => { const n = Math.round(sec / T.dt); const ev = []; for (let i = 0; i < n; i++) { G.step(T.dt); ev.push(...G.S.events); } handleEvents(ev); renderAll(); return ev; },
 };

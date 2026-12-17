@@ -1,5 +1,5 @@
 // Rules tests (Node, no browser): node tests/sim-test.mjs
-import { createGame, CHAPTERS, QUIZ, T, versionExists } from '../src/sim.js';
+import { createGame, CHAPTERS, QUIZ, T, KINDS, versionExists } from '../src/sim.js';
 import { playWave, NEED } from './players.mjs';
 const fails = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
@@ -35,7 +35,7 @@ for (const ch of CHAPTERS) {
   const before = G.S.stars, gold = G.S.gold;
   G.S.phase = 'won'; G.next();
   const q2 = G.question(); G.answer(q2.id, q2.a);
-  check(G.S.stars === before + 1 && G.S.gold === gold + 20, 'a right answer gives a star and 20 gold');
+  check(G.S.stars === before + 1 && G.S.gold === gold + G.bigReward(), 'a right answer between waves gives a star and big gold');
   check(Object.values(G.S.power).reduce((a, b) => a + b, 0) === 2, 'a right answer gives a power-up');
   check(G.checkList().length === 4 && G.checkList().every((x) => QUIZ[x.id]), 'the knowledge check asks all 4 chapter questions');
 }
@@ -75,6 +75,45 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
   let low = 99; for (let i = 0; i < 400; i++) { G.step(T.dt); low = Math.min(low, G.copies().filter((t) => t.state === 'up').length); }
   check(low >= 8 - 2, `rolling update: at least 6 of 8 towers stay up (lowest ${low})`);
   check(G.copies().filter((t) => t.state === 'up' && t.ver === 2).length === 8, 'rolling update finishes with 8 towers on model 2');
+}
+// Weapon towers: unlock by gold earned, wear visitors down but never finish them, upgrade and sell.
+{
+  const G = createGame({ chapter: 'meadow' }); const S = G.S;
+  check(G.unlocked('bolt') && !G.unlocked('bomber'), 'the Bolt tower is open from the start; the Bomber needs gold earned first');
+  check(createGame({ chapter: 'meadow', earned: 1200 }).unlocked('bomber'), 'earning 1200 gold in total unlocks the Bomber drone');
+  check(createGame({ chapter: 'meadow', earned: 100 }).unlocked('job'), 'Job catapults unlock with gold too, not by chapter');
+  S.gold = 500; const p = G.suggest(); check(G.placeAt(p.x, p.z, 'bolt').ok, 'you can place a Bolt tower next to the road');
+  const b = S.towers.find((t) => t.kind === 'bolt'); G.advance(2);
+  const c = G.towerUpgradeCost(b.id); check(G.upgradeTower(b.id).ok && b.lv === 2 && S.gold === 500 - 35 - c, 'a weapon tower upgrades with gold');
+  const before = S.gold; check(G.sellTower(b.id).ok && S.gold > before, 'a weapon tower can be sold');
+  const q = G.suggest(); G.placeAt(q.x, q.z, 'sniper'); // locked
+  check(!S.towers.some((t) => t.kind === 'sniper'), 'locked towers cannot be placed');
+  // only weapon towers, no app towers: nobody gets served, but visitors are worn down
+  const H = createGame({ chapter: 'meadow', earned: 5000 }); H.S.gold = 9999;
+  for (let i = 0; i < 6; i++) { const s2 = H.suggest(); H.placeAt(s2.x, s2.z, 'cannon'); }
+  const s3 = H.suggest(); H.placeAt(s3.x, s3.z, 'copy'); H.S.towers.find((t) => t.kind === 'copy').state = 'gone'; H.step(0.05);
+  H.advance(2); H.start(); let low = 1; for (let i = 0; i < 600 && H.S.phase === 'wave'; i++) { H.step(0.05); for (const r of H.S.reqs) low = Math.min(low, r.hp / r.max); }
+  check(H.S.served === 0 && low >= 0.079, `weapon towers alone wear visitors down (to ${Math.round(low * 100)}%) but serve nobody`);
+}
+// Towers only break when a raider attacks; every normal wave ends with a slow mini-boss.
+{
+  const G = createGame({ chapter: 'meadow' });
+  check(G.S.spawnList.at(-1).type === 'brute' && KINDS.brute.speed < KINDS.walker.speed, 'a wave ends with a slow mini-boss');
+  while (G.wave().id !== 'break') { G.S.phase = 'won'; G.next(); }
+  check(G.S.spawnList.filter((x) => x.type === 'raider').length === 3, 'the "Copies break" wave sends raiders to break towers');
+  check(KINDS.brute.reward > KINDS.walker.reward && KINDS.boss.reward > KINDS.brute.reward, 'stronger visitors pay more gold');
+}
+// Questions during a wave pay gold; questions between waves pay much more.
+{
+  const G = createGame({ chapter: 'canyon' }); const S = G.S;
+  check(G.quickQuestion() === null, 'no quick questions in the build phase');
+  const p = G.suggest(); S.gold = 999; G.setDraft('want', 4); G.apply(); G.advance(4); G.start();
+  const q = G.quickQuestion(); const g0 = S.gold; const r = G.answerQuick(q.id, q.a);
+  check(r.right && S.gold === g0 + G.quickReward(), 'a right quick question during a wave pays gold');
+  const q2 = G.quickQuestion(); G.answerQuick(q2.id, (q2.a + 1) % 3);
+  check(S.quickQueue.includes(q2.id), 'a missed quick question comes back');
+  check(G.bigReward() > 2 * G.quickReward(), 'a question between waves pays much more');
+  void p;
 }
 console.log(`\nwave play time, all chapters: ${(total / 60).toFixed(1)} min`);
 console.log(fails.length ? `\n${fails.length} FAILED` : '\nall passed');

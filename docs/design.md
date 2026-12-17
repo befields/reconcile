@@ -1,4 +1,4 @@
-# Reconcile: design (v0.3, 2026-12-16)
+# Reconcile: design (v0.5, 2026-12-17)
 
 **Genre:** 3D tower defense, real time, in a glossy toy-diorama style (original art, three.js). **Who it's for:** someone new to tech and new to Kubernetes and OpenShift. **Round:** one chapter, about 5 minutes: 3–5 waves, the last one a boss, then a short knowledge check.
 
@@ -22,12 +22,16 @@
 - Towers go anywhere on the ground next to the road (not on it, not on top of another tower, not too far to reach it). The map has no fixed build spots.
 - A machine (node) is room for 4 towers. Machines stand as server racks along the back of the map; each tower wears a ring in its machine's colour, and the rack's lights show how full it is. Buying a machine adds room.
 - Once the plan is on, the robot builds the copies: on the machine with the most free room, at a spot you tapped to mark, or the best free spot it finds near the road.
-- The build panel always lists all five tower types, with the chapter each unlocks in: Tower (pod), Catapult (Job), Bell tower (CronJob), Beacon (DaemonSet), Vault (StatefulSet).
+- The build panel has two parts. **Your app:** App tower (pod), Catapult (Job, unlocks at 80 gold earned), Bell tower (CronJob, 260), and Beacon (DaemonSet) and Vault (StatefulSet) where the chapter teaches them. **Weapons:** 10 game-only towers that unlock by total gold earned (saved across chapters): Bolt 0, Goo 40, Cannon 120, Fire 200, Frost 300, Mortar 420, Lightning 560, Laser 720, Sniper 900, Bomber drone 1100.
+- Weapons take no machine room, upgrade to level 3 (cost 80% of the price × level) and sell for 60% of what was spent. Their damage has a floor: they can't finish a visitor, only app towers, Vaults, catapults and bells serve. So weapons help but cannot replace the wave's lesson. The rules tests check the damage floor, and that skipping each lesson loses its wave.
+- Towers break only when attacked: each scripted break is a raider who throws a bomb at the first tower within 7.5 of the road. Every non-boss wave ends with a slow mini-boss (a brute).
 
 ## Rewards (game mechanics, not Kubernetes features)
 
 - **Gold** from serving visitors pays for towers, machines, catapults and bells.
-- **Questions:** one per build phase (from wave 2). A right answer gives a **star**, 20 gold and a **power-up**. A wrong one shows its why card and comes back later in the chapter.
+- **Big question:** one per build phase (from wave 2). A right answer gives a **star**, 50 + 10 × chapter gold and a **power-up**. A wrong one shows its why card and comes back later in the chapter.
+- **Quick questions** pop up as a ❓ bubble during a wave (first after ~14 s, then every ~20 s; the bubble waits 10 s). Opening one pauses play. Right: 15 + 5 × chapter gold, and a power-up every second right answer. Wrong: a why card (5 s), and the question comes back within the next few.
+- **Music:** each chapter has its own track (tempo 132–154 BPM, its own key, chord loop, lead sound and drum groove). Building time plays the groove; a wave adds the lead melody and full drums; a boss wave adds a high lead and tom fills.
 - **Upgrades** cost stars and last all game: sharper crystals (damage), longer range, faster serving, bigger blasts, stronger slow, lucky coins.
 - **Power-ups** are one-shot help during a wave: Time freeze (4 s), Robot boost (8 s), Golden hour (10 s of double gold).
 
@@ -71,3 +75,4 @@ Sources read: tower defense design guides and wikis (abratabia.com, dev.to, prom
 ## History
 
 - v0.1 (mimic board) and v0.2 (2D levels for beginners) were rejected in review: hard to follow and not fun. v0.3 rebuilt the game as a real 3D tower defense with 10 chapters, placement, upgrades and a knowledge check per chapter.
+- v0.4: free placement, sound, zoom, a menu you can leave. v0.5: 10 weapon towers unlocked by gold, quick questions during waves, raiders instead of random breaks, mini-bosses, slower visitors, bright projectiles, and energetic music that changes per chapter.
