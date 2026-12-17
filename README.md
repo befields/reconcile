@@ -27,6 +27,7 @@ No tech knowledge needed.
 ## How to play
 
 - Pick a chapter. Read the card for each wave: it explains one new idea and what to do.
+- **Field Guide:** every new idea gets a card before any question asks about it, and each new kind of visitor gets a card the first time it walks in (visitors are requests, raiders are failures, and so on). Press 📖 or G to reread them.
 - Tap the ground anywhere next to the road (not on it) to build a tower. Each machine has room for 4 towers; **Buy a machine** for more room. Once the plan arrives, change it and press **Apply**: the robot builds the towers, picking good spots itself, or the spots you tap to mark. Tapping a tower by hand then only shows why that doesn't work.
 - **Your app:** the **App tower** (a pod) from the start; the **Catapult** (Job) and **Bell tower** (CronJob) unlock by gold earned; the **Beacon** (DaemonSet) and **Vault** (StatefulSet) come from the plan in Chapters 8 and 9.
 - **Weapons:** ten more towers unlock as your total gold earned grows: Bolt, Goo (slows), Cannon (splash), Fire (burns), Frost (slows everyone near), Mortar (long range), Lightning (chains), Laser, Sniper and the Bomber drone that flies and drops bombs. Weapons need no machine room, upgrade to level 3 and can be sold. They wear visitors down, but only your app's towers serve them, so the Kubernetes lesson still decides each wave.
@@ -52,6 +53,7 @@ No tech knowledge needed.
 | Power-ups | Ticker buttons | Z, X, C | |
 | Speed / pause | ×1 / II | F / P | |
 | Sound and music (a different track each chapter) | 🔊 | S | |
+| Field Guide | 📖 | G | |
 | Day or night / motion | Night / Motion | L / M | |
 | Chapters (and back to the game) | ☰ | Esc | |
 

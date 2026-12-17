@@ -1,5 +1,6 @@
 // Rules tests (Node, no browser): node tests/sim-test.mjs
-import { createGame, CHAPTERS, QUIZ, T, KINDS, versionExists } from '../src/sim.js';
+import { createGame, CHAPTERS, QUIZ, T, KINDS, versionExists, GUIDE, TEACH } from '../src/sim.js';
+const ALLC = Object.keys(GUIDE);
 import { playWave, NEED } from './players.mjs';
 const fails = [];
 const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) fails.push(what); };
@@ -25,7 +26,7 @@ for (const ch of CHAPTERS) {
 }
 // 4. Questions: a wrong answer records the miss and the question comes back later in the chapter.
 {
-  const G = createGame({ chapter: 'canyon' });
+  const G = createGame({ chapter: 'canyon', known: ALLC });
   const q = G.question(); check(!!q, 'chapter 2 offers a question in the build phase');
   const wrong = (q.a + 1) % q.opts.length;
   const r = G.answer(q.id, wrong);
@@ -105,7 +106,7 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
 }
 // Questions during a wave pay gold; questions between waves pay much more.
 {
-  const G = createGame({ chapter: 'canyon' }); const S = G.S;
+  const G = createGame({ chapter: 'canyon', known: ALLC }); const S = G.S;
   check(G.quickQuestion() === null, 'no quick questions in the build phase');
   const p = G.suggest(); S.gold = 999; G.setDraft('want', 4); G.apply(); G.advance(4); G.start();
   const q = G.quickQuestion(); const g0 = S.gold; const r = G.answerQuick(q.id, q.a);
@@ -119,7 +120,7 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
 {
   for (const ch of CHAPTERS) {
     check((ch.quick || []).length >= 5 && ch.quick.every((id) => QUIZ[id] && !ch.quiz.includes(id)), `${ch.id}: at least 9 questions in its bank (${ch.quick.length + ch.quiz.length})`);
-    const G = createGame({ chapter: ch.id }); G.S.gold = 9999; { const s = G.suggest(); G.placeAt(s.x, s.z, "copy"); G.advance(4); } G.start();
+    const G = createGame({ chapter: ch.id, known: ALLC }); G.S.gold = 9999; { const s = G.suggest(); G.placeAt(s.x, s.z, "copy"); G.advance(4); } G.start();
     const bank = [...ch.quick, ...ch.quiz];
     check(G.S.quickQueue.slice(0, bank.length).every((id) => bank.includes(id)), `${ch.id}: a wave asks this chapter's questions first`);
     check(createGame({ chapter: ch.id }).S.gold >= 200, `${ch.id}: starts with at least 200 gold`);
@@ -131,7 +132,7 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
   }
   // a question answered right isn't asked again in the chapter, between waves or during them
   {
-    const G = createGame({ chapter: 'snow' }); G.S.gold = 9999; G.start();
+    const G = createGame({ chapter: 'snow', known: ALLC }); G.S.gold = 9999; G.start();
     const q = G.quickQuestion(); G.answerQuick(q.id, q.a);
     G.S.phase = 'build'; G.S.quizDone = false;
     const seenBig = [];
@@ -149,6 +150,29 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
     fused.hp = 0;
     let broke = false; for (let i = 0; i < 100; i++) { G.step(T.dt); if (S.events.some((e) => e.type === 'break')) broke = true; }
     check(!broke, 'a raider shot down before its fuse runs out breaks nothing');
+  }
+  // Field Guide: every question needs a card; every card a question needs is taught in a wave (or by an arrival);
+  // playing the chapters in order, a question never comes before its card, and every wave from the 2nd has one to ask
+  {
+    check(Object.values(QUIZ).every((q) => GUIDE[q.c]), 'every question is tied to a Field Guide card');
+    const taught = new Set(Object.values(TEACH).flat());
+    check(Object.values(QUIZ).every((q) => taught.has(q.c)), 'every card a question needs is taught by some wave');
+    const known = [];
+    let early = 0, empty = [];
+    for (const ch of CHAPTERS) {
+      const G = createGame({ chapter: ch.id, known: known.slice() });
+      ch.waves.forEach((w, wi) => {
+        G.S.wi = wi; G.S.phase = 'build'; G.S.quizDone = false;
+        for (const c of TEACH[`${ch.id}/${w.id}`] || []) { G.learn(c); if (!known.includes(c)) known.push(c); }
+        const q = G.question();
+        if (q && !known.includes(q.c)) early++;
+        if (!q && !(ch.n === 1 && wi === 0)) empty.push(`${ch.id}/${w.id}`);
+        if (q) G.answer(q.id, q.a);
+      });
+      check(ch.quiz.every((id) => known.includes(QUIZ[id].c)), `${ch.id}: its knowledge check only asks about cards already shown`);
+    }
+    check(early === 0, 'no question comes before its card');
+    check(empty.length === 0, `every wave from the 2nd has a question to ask (${empty.join(', ')})`);
   }
   const ids = Object.keys(QUIZ); check(ids.length >= 90, `the game has ${ids.length} questions`);
   check(Object.values(QUIZ).every((q) => q.opts.length === 3 && q.a >= 0 && q.a < 3 && q.why), 'every question has 3 options, an answer and a why');

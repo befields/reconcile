@@ -46,6 +46,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // play chapter 1, wave 1 with the controls
   {
     const { page, errors } = await open('reconcile.html');
+    await page.evaluate(() => RC.knowAll());   // the Field Guide is tested on its own below
     await page.click('[data-chapter="0"]'); await wait(300);
     check((await page.$eval('#card', (e) => e.innerText)).includes("What you'll learn"), 'chapter card says what you will learn');
     await page.click('[data-close]'); await wait(300);
@@ -141,6 +142,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   // booth mode: every chapter open, nothing saved. Easy: the same game, slower.
   {
     const { page, errors } = await open('reconcile.html?booth');
+    await page.evaluate(() => RC.knowAll());
     check(await page.$eval('[data-chapter="9"]', (b) => !b.disabled), 'booth mode: every chapter is open');
     await page.click('#easy'); await wait(100);
     await page.click('[data-chapter="0"]'); await wait(200); await page.click('[data-close]'); await wait(200);
@@ -155,11 +157,39 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await page.close();
   }
 
+  // Field Guide: an idea is introduced on a card before any question asks about it
+  {
+    const { page, errors } = await open('reconcile.html');
+    await page.click('[data-chapter="0"]'); await wait(300); await page.click('[data-close]'); await wait(300);
+    const c1 = await page.evaluate(() => [RC.modal(), document.getElementById('card').innerText]);
+    check(c1[0] === 'guide' && /pod/.test(c1[1]) && /field guide/i.test(c1[1]), 'chapter 1 opens with the Field Guide card for a pod');
+    await page.screenshot({ path: path.join(out, 'guide-card.png') });
+    await page.click('[data-close]'); await wait(200);
+    check(await page.evaluate(() => RC.modal() === null && RC.guide().includes('pod')), 'the card goes into the Field Guide');
+    await page.evaluate(() => { const p = RC.G.suggest(); RC.G.placeAt(p.x, p.z, 'copy'); RC.G.advance(3); }); await wait(200);
+    await page.evaluate(() => RC.G.start()); await wait(300);
+    await page.evaluate(() => RC.step(1)); await wait(400);
+    const c2 = await page.evaluate(() => [RC.modal(), document.getElementById('card').innerText]);
+    check(c2[0] === 'guide' && /new arrival/i.test(c2[1]) && /request/.test(c2[1]), `the first visitor through the gate gets an arrival card (${c2[0]}: ${String(c2[1]).slice(0, 80).replace(/\n/g, ' ')})`);
+    const t0 = await page.evaluate(() => RC.G.S.t); await wait(600);
+    check(await page.evaluate((a) => RC.G.S.t === a, t0), 'play pauses while a card is open');
+    await page.click('[data-close]'); await wait(200);
+    await page.keyboard.press('g'); await wait(200);
+    const bk = await page.evaluate(() => [RC.modal(), document.getElementById('card').innerText]);
+    check(bk[0] === 'book' && /pod/.test(bk[1]) && /request/.test(bk[1]), 'G opens the Field Guide with every card seen');
+    await page.keyboard.press('Escape'); await wait(200);
+    // a chapter's question only comes once its card has been shown
+    const gate = await page.evaluate(() => { RC.startChapter(1, { quiet: true }); RC.G.S.wi = 1; const before = RC.G.question(); RC.G.learn('pending'); const after = RC.G.question(); return [before, after && after.c]; });
+    check(gate[0] === null && gate[1] === 'pending', 'no question before its card; one comes after it');
+    check(errors.length === 0, `field guide: no errors (${errors.slice(0, 2).join(' | ')})`);
+    await page.close();
+  }
+
   // screenshots of other chapters, desktop and phone, light and dark
   const shots = [['canyon', 1, { width: 1440, height: 900 }, 'light'], ['volcano', 4, { width: 1440, height: 900 }, 'dark'], ['caves', 7, { width: 1280, height: 800 }, 'light'], ['harbor', 6, { width: 390, height: 844, isMobile: true, hasTouch: true }, 'light'], ['keep', 9, { width: 390, height: 844, isMobile: true, hasTouch: true }, 'dark']];
   for (const [id, i, vp, scheme] of shots) {
     const { page, errors } = await open('reconcile.html', vp, scheme);
-    await page.evaluate((n, dark) => { RC.startChapter(n, { quiet: true }); if (dark) document.getElementById('bTheme').click(); }, i, scheme === 'dark');
+    await page.evaluate((n, dark) => { RC.knowAll(); RC.startChapter(n, { quiet: true }); if (dark) document.getElementById('bTheme').click(); }, i, scheme === 'dark');
     await page.evaluate(() => { RC.G.S.gold = 9999; RC.G.S.phase = 'build'; for (let i = 0; i < 3; i++) RC.G.buyMachine(); RC.G.setDraft('want', 8); RC.G.apply(); RC.step(6); RC.G.S.earnedBefore = 99999; for (const k of ['goo', 'cannon', 'fire', 'frost', 'mortar', 'lightning', 'laser', 'sniper', 'bomber', 'bolt']) { const p = RC.G.suggest(); if (p) RC.G.placeAt(p.x, p.z, k); } RC.step(4); RC.G.start(); RC.step(6); });
     await wait(1500);
     await page.screenshot({ path: path.join(out, `${id}-${vp.width}-${scheme}.png`) });

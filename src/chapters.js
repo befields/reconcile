@@ -455,3 +455,84 @@ export const UPGRADES = [
 // Maps are drawn at 1.15x the coordinates above, on a 60 x 39 island.
 export const MAP_SCALE = 1.15;
 for (const c of CHAPTERS) c.paths = c.paths.map((p) => p.map(([x, z]) => [Math.round(x * MAP_SCALE * 100) / 100, Math.round(z * MAP_SCALE * 100) / 100]));
+
+// ---------- the Field Guide ----------
+// Every idea is introduced on a card before any question asks about it. Cards for visitors open the first time one
+// walks through the gate; cards for your tools open at the start of the wave that teaches them.
+// (Visitors are game stand-ins: what each one represents is said plainly on its card.)
+export const GUIDE = {
+  // arrivals
+  walker: { icon: '🙂', kind: 'arrival', title: 'Visitors are requests', word: 'requests', text: ['Each visitor is a request: someone using your app.', 'Your app\'s towers (pods) serve them. A visitor who reaches the shop without being served costs a heart.'] },
+  runner: { icon: '💨', kind: 'arrival', title: 'Runners: a rush of traffic', word: 'traffic spike', text: ['Sometimes lots of requests come at once, fast.', 'Runners are quick. Have enough towers along the road, or slow them down.'] },
+  chunky: { icon: '🍔', kind: 'arrival', title: 'Chunky visitors: heavy requests', word: 'heavy requests', text: ['Some requests take much more work to serve.', 'Chunky visitors are tough. Later you\'ll see they also need more memory than a small tower has.'] },
+  raider: { icon: '💣', kind: 'arrival', title: 'Raiders: things that go wrong', word: 'failures', text: ['In a real cluster, pods fail: an app crashes, or the machine under it dies.', 'Raiders stand for that. A raider stops near a tower, lights a 2-second fuse and breaks it. Shoot it first!'] },
+  brute: { icon: '🐗', kind: 'arrival', title: 'Mini-boss: a big batch of work', word: 'mini-boss', text: ['Every wave ends with one slow, very tough visitor.', 'Keep towers and weapons along the last stretch of road.'] },
+  boss: { icon: '👑', kind: 'arrival', title: 'Boss: the busiest moment', word: 'peak load', text: ['The boss wave is the chapter\'s rush hour.', 'Everything you learned in the chapter is needed now.'] },
+  // your tools
+  pod: { icon: '🏰', title: 'An app tower is a pod', word: 'pod', text: ['A pod is the smallest thing Kubernetes runs: one running copy of your app.', 'Each app tower on the map is one pod. Pods run on machines called nodes.'] },
+  replicas: { icon: '🏰', title: 'More copies: replicas', word: 'replicas', text: ['When more people come, you run more copies of your app.', 'The number of copies you want is called replicas.'] },
+  failure: { icon: '💥', title: 'Pods fail', word: 'failed pod', text: ['A pod can crash or lose its machine. A broken pod is not repaired in place: it is replaced by a new one.', 'For now, replacing it is your job: tap the rubble.'] },
+  deployment: { icon: '📋', title: 'The plan is a Deployment', word: 'Deployment', text: ['A Deployment holds what you want: a pod template (what each copy looks like) and how many replicas.', 'You change the plan, not the pods.'] },
+  controller: { icon: '🤖', title: 'The robot is a controller', word: 'controller', text: ['A controller is a loop: it keeps comparing what you want with what is running, and fixes the difference.', 'For a Deployment, a ReplicaSet replaces failed pods for you. Hands off the towers!'] },
+  desired: { icon: '⚖️', title: 'Desired state and current state', word: 'spec and status', text: ['Every Kubernetes object has a spec (what you want: the desired state) and a status (what is happening now: the current state).', 'Controllers keep moving the current state toward the desired state.'] },
+  node: { icon: '🖥️', title: 'Machines are nodes', word: 'node', text: ['A node is a machine, virtual or physical, that runs pods. Each one has limited room.', 'In this game, a machine has room for 4 app towers. The racks at the back are your nodes.'] },
+  pending: { icon: '⏳', title: 'No room: Pending', word: 'Pending', text: ['A pod that can\'t be placed on any node yet waits in the Pending phase.', 'Add room (another node) and it can start.'] },
+  nodedown: { icon: '⚡', title: 'When a node fails', word: 'eviction', text: ['If a node stops responding, its pods are evicted after a timeout (5 minutes by default; 4 seconds in this game).', 'The controller replaces them on other nodes, if there is room. That is why spare room matters.'] },
+  rolling: { icon: '🔄', title: 'A new model: a rolling update', word: 'rolling update', text: ['The model is your app\'s image, and it is part of the pod template.', 'Change it and a rollout starts: new pods come up and old ones go, a few at a time.'] },
+  surge: { icon: '📏', title: 'How fast a rollout swaps', word: 'maxSurge / maxUnavailable', text: ['By default a rolling update may run up to 25% extra pods (maxSurge) and have up to 25% unavailable (maxUnavailable).', 'So most of your app keeps serving during the swap.'] },
+  scaling: { icon: '➕', title: 'Scaling is not a rollout', word: 'scaling', text: ['Changing only the number of replicas adds or removes pods. It does not replace the ones running.', 'Only a change to the pod template, like the image, starts a rollout. (oc scale --replicas=3 scales.)'] },
+  imagepull: { icon: '⛔', title: 'A model that doesn\'t exist: ImagePullBackOff', word: 'ImagePullBackOff', text: ['If the image can\'t be downloaded (for example, that version doesn\'t exist), new pods are stuck in ImagePullBackOff.', 'The rollout stops making progress, so most old pods keep serving.'] },
+  rollback: { icon: '↩️', title: 'Roll back', word: 'rollback', text: ['Rolling back restores an earlier pod template (kubectl rollout undo).', 'Deleting stuck pods doesn\'t help: the ReplicaSet just makes new ones that get stuck too.'] },
+  oom: { icon: '💥', title: 'Memory limits: OOMKilled', word: 'OOMKilled', text: ['A container can have a memory limit. If it goes over, the kernel kills it, and its status shows OOMKilled.', 'Fix the limit in the pod template (the plan), not on each pod.'] },
+  crashloop: { icon: '🔁', title: 'Crash, wait, crash: CrashLoopBackOff', word: 'CrashLoopBackOff', text: ['A container that keeps crashing is restarted, waiting longer each time: 10 s, 20 s, 40 s… up to 5 minutes.', 'That is CrashLoopBackOff. Restarting won\'t fix the cause; fixing the plan will.'] },
+  readiness: { icon: '🌡️', title: 'Readiness probes', word: 'readiness probe', text: ['A new pod may need time before it can serve. A readiness probe keeps traffic away until it passes.', 'Without one, a pod gets traffic as soon as it starts, ready or not. A failing probe takes the pod out of the Service\'s endpoints.'] },
+  probes: { icon: '🩺', title: 'Probes keep rollouts safe', word: 'probes', text: ['Kubernetes has liveness, readiness and startup probes.', 'In a rollout, a new pod counts as available only once it is ready. kubectl get deployments shows READY, UP-TO-DATE and AVAILABLE.'] },
+  job: { icon: '🪨', title: 'The catapult is a Job', word: 'Job', text: ['A Job runs pods until a set number complete successfully, then it is done.', 'Good for one-off work, like a database migration.'] },
+  cronjob: { icon: '🔔', title: 'The bell tower is a CronJob', word: 'CronJob', text: ['A CronJob creates a Job on a repeating schedule, like every night or every Monday.'] },
+  daemonset: { icon: '🔮', title: 'Beacons are a DaemonSet', word: 'DaemonSet', text: ['A DaemonSet runs a copy of a pod on all (or some) nodes. Add a node, and it gets one too.', 'Typical uses: log collectors and monitoring agents.'] },
+  statefulset: { icon: '🏦', title: 'Vaults are a StatefulSet', word: 'StatefulSet', text: ['A StatefulSet gives each pod a sticky identity: a stable name and its own storage. A replacement gets the same storage back.', 'Deployment pods are stateless: a new one starts fresh.'] },
+  stsorder: { icon: '🔢', title: 'StatefulSet names and order', word: 'ordinals', text: ['StatefulSet pods are named name-0, name-1, and so on.', 'By default they are created in order: each waits until the one before is Running and Ready.'] },
+  hpa: { icon: '📈', title: 'The autoscaler: HorizontalPodAutoscaler', word: 'HPA', text: ['An HPA changes replicas to match demand: desired = ceil(current replicas × current metric ÷ target).', 'By default it scales up right away. New pods still need room on nodes.'] },
+  hpadown: { icon: '📉', title: 'Scaling down slowly', word: 'stabilization window', text: ['By default the autoscaler waits 5 minutes before scaling down,', 'so it doesn\'t remove pods right before the crowd comes back.'] },
+};
+// which cards a wave introduces, at the start of its build phase
+export const TEACH = {
+  'meadow/first': ['pod'], 'meadow/more': ['replicas'], 'meadow/break': ['failure'], 'meadow/plan': ['deployment', 'controller'], 'meadow/boss': ['desired'],
+  'canyon/room': ['node'], 'canyon/pending': ['pending'], 'canyon/down': ['nodedown'],
+  'snow/v2': ['rolling'], 'snow/live': ['surge'], 'snow/scale': ['scaling'],
+  'swamp/stuck': ['imagepull'], 'swamp/safe': ['rollback'],
+  'volcano/oom': ['oom'], 'volcano/loop': ['crashloop'],
+  'autumn/cold': ['readiness'], 'autumn/update': ['probes'],
+  'harbor/job': ['job'], 'harbor/cron': ['cronjob'],
+  'caves/beacon': ['daemonset'],
+  'sky/vault': ['statefulset'], 'sky/order': ['stsorder'],
+  'keep/hpa': ['hpa'], 'keep/calm': ['hpadown'],
+};
+// the card each question depends on: a question is only asked after its card has been shown
+const NEEDS = {
+  pod: ['q-pod', 'q-pod-direct'],
+  deployment: ['q-deploy', 'q-handsoff'],
+  controller: ['q-controller', 'q-loop', 'q-rs-what'],
+  desired: ['q-spec', 'q-status', 'q-change-plan', 'q-desired'],
+  node: ['q-node', 'q-node-virtual', 'q-node-runs'],
+  pending: ['q-pending', 'q-pending-why'],
+  nodedown: ['q-nodedown', 'q-capacity', 'q-evict-time', 'q-replace-where', 'q-rs-node'],
+  rolling: ['q-rolling', 'q-template', 'q-image-where', 'q-old-rs'],
+  surge: ['q-maxun', 'q-maxsurge', 'q-maxun-math'],
+  scaling: ['q-scale-norollout', 'q-scale-cmd'],
+  imagepull: ['q-imagepull', 'q-badimage-old', 'q-stuck-delete', 'q-stall'],
+  rollback: ['q-rollback', 'q-rollback-what', 'q-undo-cmd', 'q-podname'],
+  oom: ['q-oom', 'q-oom-status', 'q-oom-who', 'q-limit-template', 'q-restart'],
+  crashloop: ['q-crashloop', 'q-crash-again', 'q-backoff-cap', 'q-backoff-next'],
+  readiness: ['q-readiness', 'q-noprobe', 'q-noready-early', 'q-ready-fail', 'q-probe-traffic'],
+  probes: ['q-rollout-ready', 'q-probes', 'q-probe-kinds', 'q-get-cols'],
+  job: ['q-job', 'q-job-done', 'q-job-count', 'q-migration', 'q-workloads'],
+  cronjob: ['q-cronjob', 'q-cron-needs', 'q-cron-makes', 'q-weekly'],
+  daemonset: ['q-daemonset', 'q-daemon-new', 'q-daemon-use', 'q-daemon-vs-deploy', 'q-daemon-add2', 'q-daemon-some', 'q-daemon-agent', 'q-daemon-count'],
+  statefulset: ['q-statefulset', 'q-sts-storage', 'q-sts-sticky', 'q-sts-pv', 'q-sts-when', 'q-deploy-forget'],
+  stsorder: ['q-sts-order', 'q-sts-first', 'q-sts-wait'],
+  hpa: ['q-hpa', 'q-hpa-room', 'q-hpa-math', 'q-hpa-math2', 'q-hpa-math3', 'q-hpa-up'],
+  hpadown: ['q-hpa-down', 'q-hpa-wait'],
+};
+for (const [c, ids] of Object.entries(NEEDS)) for (const id of ids) { if (!QUIZ[id]) throw new Error(`unknown question ${id}`); QUIZ[id].c = c; }
+for (const id of Object.keys(QUIZ)) if (!QUIZ[id].c) throw new Error(`question ${id} has no Field Guide card`);

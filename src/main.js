@@ -1,5 +1,5 @@
 // Reconcile: the game screen. Rules are in sim.js, the 3D world in scene.js, chapters and questions in chapters.js.
-import { createGame, CHAPTERS, QUIZ, UPGRADES, POWERS, T, KINDS, versionExists, GADGETS, WORKLOAD_UNLOCK } from './sim.js';
+import { createGame, CHAPTERS, QUIZ, UPGRADES, POWERS, T, KINDS, versionExists, GADGETS, WORKLOAD_UNLOCK, GUIDE } from './sim.js';
 import { createScene } from './scene.js';
 import { createAudio } from './sound.js';
 
@@ -8,7 +8,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const STORE = 'reconcile-v3';
 // booth mode (add ?booth to the address): every chapter is open, nothing is saved, each visitor starts fresh
 const BOOTH = /[?&#]booth\b/.test(location.search + location.hash);
-const SAVE = Object.assign({ theme: 'light', motion: true, sound: true, easy: false, stars: 0, earned: 0, ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
+const SAVE = Object.assign({ theme: 'light', motion: true, sound: true, easy: false, stars: 0, earned: 0, guide: [], ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
 const save = () => { if (BOOTH) return; try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch (e) {} };
 // Easy slows the whole game down evenly: same rules and same balance, more time to read and react
 const EASY_SPEED = 0.6;
@@ -59,7 +59,8 @@ function startChapter(i, opts = {}) {
   chIndex = i;
   playing = !opts.quiet;
   const ch = CHAPTERS[i];
-  G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, earned: SAVE.earned || 0, seed: 7 });
+  G = createGame({ chapter: ch.id, stars: SAVE.stars, ups: SAVE.ups, power: SAVE.power || undefined, earned: SAVE.earned || 0, known: SAVE.guide || [], seed: 7 });
+  guideQueue.length = 0;
   quickNext = 14; quickShown = null; seenUnlock = new Set(ROSTER.filter((r) => G.unlocked(r.k)).map((r) => r.k));
   V.loadChapter(ch);
   AUDIO.chapter(ch.n, ['swamp', 'volcano', 'caves'].includes(ch.id));
@@ -104,6 +105,7 @@ function handleEvents(events) {
     if (e.type === 'lost') { SFX('lose'); setTimeout(() => waveLost(), 300); }
     if (e.type === 'break') toast('💥 A raider\'s bomb broke a tower!');
     if (e.type === 'remove' && e.unfinished && !G.S._removeToast) { G.S._removeToast = 1; toast('The plan wants fewer towers now, so the robot removed one that was not finished yet. Kubernetes removes unfinished (Pending) and newest pods first.'); }
+    if (e.type === 'spawn' && GUIDE[e.kind] && !G.knows(e.kind)) queueCard(e.kind);
     if (e.type === 'fuse') { SFX('no'); if (!G.S._fuseToast) { G.S._fuseToast = 1; toast('💣 A raider is lighting its fuse! Shoot it down in 2 seconds or it breaks a tower. Weapons can stop raiders.'); } }
     if (e.type === 'zap') SFX('zap');
     if (e.type === 'pulse') SFX('click');
@@ -126,6 +128,7 @@ function handleEvents(events) {
     if (e.type === 'power') toast(`${POWERS.find((p) => p.id === e.id).name}!`);
   }
   if (events.some((e) => e.type === 'served')) checkUnlocks();
+  if (guideQueue.length) setTimeout(showGuide, 0);
   if (events.some((e) => ['build', 'ready', 'remove', 'machine', 'break', 'node-down', 'node-up', 'apply', 'autoscale', 'oom', 'pullfail', 'evict', 'daemon'].includes(e.type))) { renderPlan(); renderPalette(); }
 }
 function floatGold(e) {
@@ -217,6 +220,41 @@ function renderPalette() {
   paletteKeys = place;
 }
 let paletteKeys = [];
+
+// ---------------------------------------------------------------- Field Guide
+// Every idea gets a card before any question asks about it: visitors when they first walk in, tools when a wave teaches them.
+const guideQueue = [];
+function learnCard(id) { G.learn(id); if (!SAVE.guide.includes(id)) { SAVE.guide.push(id); save(); } }
+function queueCard(id) { if (!guideQueue.includes(id) && !G.knows(id)) guideQueue.push(id); }
+function teachWave() { for (const c of G.teachNow()) queueCard(c); showGuide(); }
+function showGuide() {
+  if (!G || modal || !guideQueue.length) return;
+  const id = guideQueue.shift();
+  if (G.knows(id)) { showGuide(); return; }
+  learnCard(id);
+  guideCard(id, () => { renderAll(); showGuide(); });
+}
+function guideCard(id, onClose, kicker) {
+  const g = GUIDE[id], arrival = g.kind === 'arrival';
+  SFX('click');
+  openModal(`<div class="guide-kicker">${esc(kicker || (arrival ? '🚪 New arrival · added to your Field Guide' : '📖 New in your Field Guide'))}</div><div class="guide-icon">${g.icon}</div>
+    <h1 id="cardTitle" style="text-align:center">${esc(g.title)}</h1>
+    <p style="text-align:center">${arrival ? 'It stands for' : 'Kubernetes word'}: <span class="word">${esc(g.word)}</span></p>
+    ${g.text.map((t) => `<p>${esc(t)}</p>`).join('')}
+    <div class="btns"><button class="key" data-close data-autofocus>Got it</button></div>`, 'guide', onClose);
+}
+function guideNote(qd) {
+  const g = qd.c && GUIDE[qd.c]; if (!g) return '';
+  return `<div class="guide-note">📖 From your Field Guide: <b>${esc(g.title)}</b>. ${esc(g.text.join(' '))}</div>`;
+}
+function guideBook() {
+  if (!G) return;
+  const seen = Object.keys(GUIDE).filter((k) => G.knows(k));
+  const sect = (title, list) => list.length ? `<h3>${title}</h3>${list.map((k) => `<p><b>${GUIDE[k].icon} ${esc(GUIDE[k].title)}</b> <span class="word">${esc(GUIDE[k].word)}</span><br>${esc(GUIDE[k].text.join(' '))}</p>`).join('')}` : '';
+  openModal(`<h1 id="cardTitle">📖 Field Guide</h1><p>${seen.length} of ${Object.keys(GUIDE).length} cards. New cards appear as you play.</p>
+    <div class="guide-list">${seen.length ? sect('Your tools', seen.filter((k) => GUIDE[k].kind !== 'arrival')) + sect('Who comes through the gate', seen.filter((k) => GUIDE[k].kind === 'arrival')) : '<p>Nothing yet: start a wave.</p>'}</div>
+    <div class="btns"><button class="key" data-close data-autofocus>Close</button></div>`, 'book');
+}
 
 // tap a weapon to upgrade or sell it
 function towerCard(id) {
@@ -356,7 +394,7 @@ function chapterIntro() {
   const ch = G.ch;
   openModal(`<h1 id="cardTitle">Chapter ${ch.n}: ${esc(ch.name)}</h1><p><b>${esc(ch.topic)}</b></p><h2>What you'll learn</h2><ul>${ch.learn.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
     <p>${ch.waves.length} waves. The last one is a boss wave that tests everything in this chapter. Then a short knowledge check opens Chapter ${ch.n + 1 <= 10 ? ch.n + 1 : '—'}.</p>
-    <div class="btns"><button class="key" data-close data-autofocus>Let's go</button></div>`, 'intro');
+    <div class="btns"><button class="key" data-close data-autofocus>Let's go</button></div>`, 'intro', teachWave);
 }
 
 function waveWon() {
@@ -403,7 +441,7 @@ function answerQuiz(i) {
       const p = res.power ? POWERS.find((x) => x.id === res.power) : null;
       setTimeout(() => openModal(`<h1 id="cardTitle">Right! +${res.gold} gold</h1><p>${esc(qd.why)}</p>${p ? `<p>Bonus power-up: <b>${esc(p.name)}</b></p>` : '<p>Get the next one right for a bonus power-up.</p>'}<div class="btns"><button class="key" data-close data-autofocus>Back to the wave</button></div>`, 'right', onDone), 500);
     } else {
-      setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>This question will come back soon.</p>`, 'Got it', onDone), 500);
+      setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div>${guideNote(qd)}<p>This question will come back soon.</p>`, 'Got it', onDone), 500);
     }
   } else if (mode === 'wave') {
     const res = G.answer(qd.id, i);
@@ -413,7 +451,7 @@ function answerQuiz(i) {
       const p = POWERS[(G.S.powerTurn - 1) % POWERS.length];
       setTimeout(() => openModal(`<h1 id="cardTitle">Right! ★</h1><p>${esc(qd.why)}</p><p>You earned <b>1 star</b>, <b>${G.bigReward()} gold</b> and a power-up: <b>${esc(p.name)}</b> (${esc(p.desc)})</p><div class="btns"><button class="key" data-close data-autofocus>Nice</button><button class="gold" id="bUps2">Spend stars</button></div>`, 'right', onDone), 600);
     } else {
-      setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>This question will come back later in the chapter.</p>`, 'Got it', onDone), 600);
+      setTimeout(() => whyCard('Not quite', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div>${guideNote(qd)}<p>This question will come back later in the chapter.</p>`, 'Got it', onDone), 600);
     }
   } else {
     setTimeout(() => onDone(right), 500);
@@ -429,13 +467,14 @@ function knowledgeCheck() {
   const next = () => {
     if (!queue.length) { chapterEnd(firstTry); return; }
     const qd = queue.shift();
+    if (qd.c && !G.knows(qd.c)) { learnCard(qd.c); guideCard(qd.c, () => { queue.unshift(qd); next(); }, 'Quick recap before the question'); return; }
     quizCard({ ...qd, progress: `${rightCount} of ${list.length} right · get them all right to open the next chapter` }, (right) => {
       if (right) { rightCount++; openModal(`<h1 id="cardTitle">Right!</h1><p>${esc(qd.why)}</p><div class="btns"><button class="key" data-close data-autofocus>Next</button></div>`, 'right', next); }
       else {
         firstTry.delete(qd.id);
         G.S.misses.push({ kind: 'check', id: qd.id, q: qd.q, right: qd.opts[qd.a], why: qd.why });
         queue.push(qd);
-        whyCard('Not yet', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div><p>You'll get this question again at the end of the check.</p>`, 'OK', next);
+        whyCard('Not yet', `<p><b>${esc(qd.q)}</b></p><p>The right answer: <b>${esc(qd.opts[qd.a])}</b></p><div class="why"><b>Why:</b> ${esc(qd.why)}</div>${guideNote(qd)}<p>You'll get this question again at the end of the check.</p>`, 'OK', next);
       }
     }, 'check');
   };
@@ -495,7 +534,7 @@ document.addEventListener('click', (e) => {
     case 'bZoomIn': V.zoomBy(1.15); break;
     case 'bZoomOut': V.zoomBy(1 / 1.15); break;
     case 'bQuiz': askQuestion(); break;
-    case 'bNext': planFold = null; closeModal(); if (G.S.wi >= G.ch.waves.length - 1) knowledgeCheck(); else { G.next(); renderAll(); } break;
+    case 'bNext': planFold = null; closeModal(); if (G.S.wi >= G.ch.waves.length - 1) knowledgeCheck(); else { G.next(); renderAll(); teachWave(); } break;
     case 'bCheck': modal.start(); break;
     case 'bNextCh': startChapter(chIndex + 1); break;
     case 'bReplay': startChapter(chIndex); break;
@@ -506,6 +545,7 @@ document.addEventListener('click', (e) => {
     case 'bTheme': toggleTheme(); break;
     case 'bMotion': toggleMotion(); break;
     case 'bSound': toggleSound(); break;
+    case 'bGuide': guideBook(); break;
     case 'bResume': closeModal(); break;
     default:
   }
@@ -609,7 +649,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (modal) {
     if (modal.quiz && ['1', '2', '3', 'a', 'b', 'c'].includes(k.toLowerCase())) { const i = { 1: 0, 2: 1, 3: 2, a: 0, b: 1, c: 2 }[k.toLowerCase()]; const btn = $(`#card [data-ans="${i}"]`); if (btn && !btn.disabled) answerQuiz(i); e.preventDefault(); return; }
-    if (k === 'Escape' && (['intro', 'right', 'ups', 'tower'].includes(modal.kind) || (modal.kind === 'title' && playing))) { closeModal(); e.preventDefault(); }
+    if (k === 'Escape' && (['intro', 'right', 'ups', 'tower', 'book'].includes(modal.kind) || (modal.kind === 'title' && playing))) { closeModal(); e.preventDefault(); }
     if (k === 'l' || k === 'L') toggleTheme();
     if (k === 'm' || k === 'M') toggleMotion();
     if (k === 's' || k === 'S') toggleSound();
@@ -631,6 +671,7 @@ document.addEventListener('keydown', (e) => {
   else if (lk === 'l') toggleTheme();
   else if (lk === 'm') toggleMotion();
   else if (lk === 's') toggleSound();
+  else if (lk === 'g') guideBook();
   else if (k === 'Escape') titleScreen();
   else if (/^[0-9]$/.test(k)) { const pk = paletteKeys[(+k + 9) % 10]; if (pk) { placeKind = pk; renderPalette(); } }
   else if (['z', 'x', 'c'].includes(lk)) { G.usePower(POWERS['zxc'.indexOf(lk)].id); liveKey = ''; }
@@ -663,6 +704,7 @@ function pollPad() {
 // for tests
 window.RC = {
   get G() { return G; }, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
+  guide: () => SAVE.guide.slice(), guideBook, teachWave, knowAll: () => { SAVE.guide = Object.keys(GUIDE); if (G) SAVE.guide.forEach((k) => G.learn(k)); },
   quick: () => { quickNext = 0; quickTick(0); return !!quickShown; }, askQuick, towerCard,
   modal: () => modal && modal.kind, clock: () => loopClock, audio: () => AUDIO.state(), closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
   step: (sec) => { const n = Math.round(sec / T.dt); const ev = []; for (let i = 0; i < n; i++) { G.step(T.dt); ev.push(...G.S.events); } handleEvents(ev); renderAll(); return ev; },

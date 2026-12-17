@@ -1,7 +1,7 @@
 // Reconcile game rules: no drawing here, so tests can run it in Node.
 // World units: each map is about 52 x 34, x to the right, z toward the player.
-import { CHAPTERS, QUIZ, UPGRADES } from './chapters.js';
-export { CHAPTERS, QUIZ, UPGRADES };
+import { CHAPTERS, QUIZ, UPGRADES, GUIDE, TEACH } from './chapters.js';
+export { CHAPTERS, QUIZ, UPGRADES, GUIDE, TEACH };
 
 export const T = {
   dt: 0.05,
@@ -397,7 +397,7 @@ export function createGame(opts = {}) {
   // ---------- questions and upgrades ----------
   api.question = () => {
     if (S.quizDone || S.phase !== 'build' || (S.wi === 0 && ch.n === 1)) return null;
-    const id = S.quizQueue.find((x) => !S.rightIds.includes(x));
+    const id = S.quizQueue.find((x) => !S.rightIds.includes(x) && knows(x));
     return id ? { id, ...QUIZ[id] } : null;
   };
   api.answer = (id, choice) => {
@@ -424,16 +424,22 @@ export function createGame(opts = {}) {
   // Every question in the chapter's bank can come up, between waves or during a wave. One answered right isn't asked
   // again in the chapter (the knowledge check at the end goes over the key ones); a missed one comes back.
   S.rightIds = [];
+  // Field Guide cards seen so far (kept across chapters by the page); a question waits until its card was shown
+  S.known = [...(opts.known || [])];
+  const knows = (id) => S.known.includes(QUIZ[id].c);
+  api.learn = (card) => { if (GUIDE[card] && !S.known.includes(card)) S.known.push(card); };
+  api.knows = (card) => S.known.includes(card);
+  api.teachNow = () => (TEACH[`${ch.id}/${wave().id}`] || []);
   S.quizQueue = shuffled([...ch.quiz, ...(ch.quick || [])]);
   S.quickQueue = [...shuffled([...(ch.quick || []), ...ch.quiz]), ...shuffled(earlier.flatMap((c) => [...(c.quick || []), ...c.quiz]))];
   const refillQuick = () => {
     const recent = new Set(S.asked.slice(-8).map((a) => a.id));
     const all = [...(ch.quick || []), ...ch.quiz, ...earlier.flatMap((c) => [...(c.quick || []), ...c.quiz])];
-    const fresh = all.filter((id) => !recent.has(id) && !S.rightIds.includes(id));
-    S.quickQueue = shuffled(fresh.length ? fresh : all.filter((id) => !recent.has(id)));
+    const fresh = all.filter((id) => knows(id) && !recent.has(id) && !S.rightIds.includes(id));
+    S.quickQueue = shuffled(fresh.length ? fresh : all.filter((id) => knows(id) && !recent.has(id)));
   };
   api.quickReward = () => 30 + 5 * ch.n;
-  api.quickQuestion = () => { if (S.phase !== 'wave') return null; S.quickQueue = S.quickQueue.filter((x) => !S.rightIds.includes(x) || !ch.quiz.concat(ch.quick || []).includes(x)); if (!S.quickQueue.length) refillQuick(); const id = S.quickQueue[0]; return id ? { id, ...QUIZ[id] } : null; };
+  api.quickQuestion = () => { if (S.phase !== 'wave') return null; S.quickQueue = S.quickQueue.filter((x) => !S.rightIds.includes(x) || !ch.quiz.concat(ch.quick || []).includes(x)); if (!S.quickQueue.some(knows)) refillQuick(); const id = S.quickQueue.find(knows); return id ? { id, ...QUIZ[id] } : null; };
   api.answerQuick = (id, choice) => {
     const q = QUIZ[id]; if (!q) return null;
     S.quickQueue = S.quickQueue.filter((x) => x !== id);
@@ -601,7 +607,7 @@ export function createGame(opts = {}) {
       let hp = k.hp * hpScale * (s.type === 'raider' ? Math.min(1.5, wave().hp || 1) : (wave().hp || 1)) * (s.type === 'boss' ? 1 + 0.12 * ch.n : 1);
       const mem = s.type === 'boss' && ch.id === 'volcano' ? 512 : k.mem;
       S.reqs.push({ id: S.nextId++, type: s.type, path: s.path, d: 0, hp, max: hp, speed: k.speed * (ch.walk || 1), mem, wob: rand() * 6 });
-      ev('spawn', { type: s.type });
+      ev('spawn', { kind: s.type });
     }
     while (S.breaks.length && S.breaks[0] <= S.t) { S.breaks.shift(); breakOne(); }
     for (const d of S.downs) {

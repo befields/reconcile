@@ -1,4 +1,4 @@
-# Reconcile: design (v0.7, 2026-12-17)
+# Reconcile: design (v0.8, 2026-12-17)
 
 **Genre:** 3D tower defense, real time, in a glossy toy-diorama style (original art, three.js). **Who it's for:** someone new to tech and new to Kubernetes and OpenShift. **Round:** one chapter, about 5 minutes: 3–5 waves, the last one a boss, then a short knowledge check.
 
@@ -16,6 +16,13 @@
 6. **Boss wave:** mixes everything in the chapter.
 7. **Knowledge check:** every question of the chapter, right. A miss shows the right answer and why, then comes back at the end of the check. Passing it opens the next chapter. You only move on once you've shown you understood.
 8. **End card:** "You can now…", every miss with its right answer and why, Go deeper links to the official docs, and the next chapter named.
+
+## The Field Guide: teach first, then ask
+
+- Every idea is introduced on a card before any question asks about it. Questions are tagged with the card they depend on and can't come up until that card has been shown (a rules test plays every chapter in order to check this).
+- **Your tools:** each wave that teaches something opens its card at the start of its build phase (for example: Chapter 1 wave 1 "An app tower is a pod", wave 4 "The plan is a Deployment" and "The robot is a controller").
+- **Arrivals:** the first time each visitor type walks through the gate, play pauses for a "New arrival" card saying what it stands for. Visitors are requests, runners a rush of traffic, chunky visitors heavy requests, raiders things that go wrong (failures), the mini-boss a big batch of work, the boss the busiest moment. They are game stand-ins, and each card says so plainly; pods stay what your towers are, so a beginner never meets two things called "pod".
+- **📖 Field Guide** (button or G) lists every card seen. Cards are saved across chapters. A wrong answer's why card quotes the matching Field Guide card. If the knowledge check would ask about a card the player hasn't seen (possible in booth mode), it shows that card first as a quick recap.
 
 ## Building
 
@@ -77,4 +84,4 @@ Sources read: tower defense design guides and wikis (abratabia.com, dev.to, prom
 ## History
 
 - v0.1 (mimic board) and v0.2 (2D levels for beginners) were rejected in review: hard to follow and not fun. v0.3 rebuilt the game as a real 3D tower defense with 10 chapters, placement, upgrades and a knowledge check per chapter.
-- v0.4: free placement, sound, zoom, a menu you can leave. v0.7: raiders light a 2 s fuse and can be shot down, Chapter 1 has room for 8, 90 questions with no repeats in a chapter. v0.6: 200 starting gold, bigger question rewards, only runners fast, 32 more questions. v0.5: 10 weapon towers unlocked by gold, quick questions during waves, raiders instead of random breaks, mini-bosses, slower visitors, bright projectiles, and energetic music that changes per chapter.
+- v0.4: free placement, sound, zoom, a menu you can leave. v0.8: the Field Guide (teach every idea on a card before asking about it; arrival cards for each visitor type), labels on stuck towers. v0.7: raiders light a 2 s fuse and can be shot down, Chapter 1 has room for 8, 90 questions with no repeats in a chapter. v0.6: 200 starting gold, bigger question rewards, only runners fast, 32 more questions. v0.5: 10 weapon towers unlocked by gold, quick questions during waves, raiders instead of random breaks, mini-bosses, slower visitors, bright projectiles, and energetic music that changes per chapter.
