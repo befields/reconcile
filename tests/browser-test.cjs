@@ -34,7 +34,7 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
   for (const file of ['reconcile.html', 'reconcile-open.html']) {
     const { page, errors, requests } = await open(file);
     const tt = await page.evaluate(() => ({ on: RC.title() && getComputedStyle(document.getElementById('title')).display !== 'none', text: document.getElementById('title').innerText, name: document.getElementById('tName').textContent, focus: document.activeElement.id }));
-    check(tt.on && /Kubernetes and OpenShift/.test(tt.text) && /Play/.test(tt.text) && tt.focus === 'tPlay', `${file}: the title screen shows, says what you'll learn, and Play has focus`);
+    check(tt.on && /Kubernetes and OpenShift/.test(tt.text) && /Play/.test(tt.text) && tt.focus === 'tPlay', `${file}: the title screen shows, says what you'll learn, and Play has focus (focus: ${tt.focus || 'none'})`);
     check(file === 'reconcile.html' ? tt.name === 'Red Hat Reconcile: Tower Defense' : tt.name === 'Reconcile: Tower Defense', `${file}: the title is named ${tt.name}`);
     if (file === 'reconcile.html') await page.screenshot({ path: path.join(out, 'title.png') });
     await page.click('#tChapters'); await wait(300);
@@ -182,6 +182,9 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     // (few frames a second) doesn't skew the number
     await page.waitForFunction(() => RC.G.S.t > 0, { timeout: 30000 });
     const t0 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
+    // the wave moves from its first frames: game time keeps up with the clock from the start (it once stood still
+    // for seconds, paying back a negative first frame)
+    check(t0[0] >= t0[1] * 0.6 - 0.15, `the wave starts moving at once (game ${t0[0].toFixed(2)} s after ${t0[1].toFixed(2)} s of play)`);
     await page.waitForFunction((c) => RC.clock() - c >= 2, { timeout: 90000, polling: 100 }, t0[1]);
     const t1 = await page.evaluate(() => [RC.G.S.t, RC.clock()]);
     const rate = (t1[0] - t0[0]) / (t1[1] - t0[1]);
