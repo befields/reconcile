@@ -4,6 +4,8 @@
 
 A 3D tower defense game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. Visitors walk a winding road to your shop, and towers (copies of your app) serve them before they get there. At first you build towers yourself. Then a flying robot (a controller) takes over: you write down what you want in a plan, press Apply, and the robot builds and rebuilds towers to match. Ten chapters, each on its own map, add one idea at a time in plain words. The real Kubernetes words appear as you earn them.
 
+![The title screen: the arched Reconcile logo and Tower Defense ribbon, with Play, Chapters and Field Guide, in front of the Ember Peak island](docs/screenshots/title.webp)
+
 The title screen shows Ember Peak playing itself behind the logo. Press Enter (or tap Play, or press Start on a gamepad) to start your next unfinished chapter. Chapters lists all ten, and Field Guide opens every idea you have learned so far.
 
 One offline HTML file with original toy-style 3D art (three.js, bundled in) and music and sound made in the browser. No network calls, no tracking. Each chapter takes about 5 minutes.
@@ -30,7 +32,9 @@ No tech knowledge needed.
 
 ## How to play
 
-- Pick a chapter. Read the card for each wave: it explains one new idea and what to do.
+![A wave in Red Canyon: visitors walk the road past app towers and weapons, with the plan panel set to 8 towers](docs/screenshots/wave.webp)
+
+- Press **Play** on the title screen to start your next unfinished chapter, or open **Chapters** to pick one. Read the card for each wave: it explains one new idea and what to do.
 - **Field Guide:** every new idea gets a card before any question asks about it, and each new kind of visitor gets a card the first time it walks in (visitors are requests, raiders are failures, and so on). Press 📖 or G to reread them.
 - Tap the ground anywhere next to the road (not on it) to build a tower. Each machine has room for 4 towers; **Buy a machine** for more room. Once the plan arrives, change it and press **Apply**: the robot builds the towers, picking good spots itself, or the spots you tap to mark. Tapping a tower by hand then only shows why that doesn't work.
 - **Your app:** the **App tower** (a pod) from the start; the **Catapult** (Job) and **Bell tower** (CronJob) unlock by gold earned; the **Beacon** (DaemonSet) and **Vault** (StatefulSet) come from the plan in Chapters 8 and 9.
@@ -43,10 +47,15 @@ No tech knowledge needed.
 - After the boss wave, pass the chapter's **knowledge check** (every question right; misses come back) to open the next chapter.
 - **Easy** runs the whole game slower with the same rules. **Booth mode** (`reconcile.html?booth`) opens every chapter and saves nothing.
 
+Every idea is explained on a card like this before any question asks about it:
+
+![The first Field Guide card in Chapter 1: an app tower is a pod](docs/screenshots/guide.webp)
+
 ## Controls
 
 | Action | Mouse / touch | Keyboard | Gamepad |
 | --- | --- | --- | --- |
+| Title screen: Play / Chapters / Field Guide | Tap the button | Enter (Play), arrows to move, C, G | A or Start (Play), d-pad to move |
 | Build or tap on the map | Tap it | Arrows, then Enter | D-pad or stick, then A |
 | Zoom / move the view | Wheel or pinch; right-drag or two fingers; ＋/－ | | |
 | Start the wave | Start wave | Space | Start |
