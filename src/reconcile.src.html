@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Reconcile · %%EDITION%%</title>
+<style>
+:root{--bg:#1b231f;--panel:#26312b;--bay:#2f3c35;--bay2:#38463e;--ink:#e8efe6;--dim:#a9bbae;--line:#62796b;--bus:#8fa596;--ok:#63d07c;--warn:#f2b54c;--bad:#ff7a6b;--key:#d0021b;--keyink:#fff;--card:#26312b;--focus:#ffd75e;--hatch:#53635a}
+[data-theme=light]{--bg:#c4cdbf;--panel:#b3bfae;--bay:#dbe2d6;--bay2:#cdd6c8;--ink:#17211a;--dim:#3f5045;--line:#3b4a3f;--bus:#3b4a3f;--ok:#22803a;--warn:#8a5a00;--bad:#b3261e;--key:#c8102e;--keyink:#fff;--card:#e4eadf;--focus:#7a4d00;--hatch:#9aa896}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+button{font:inherit;color:inherit;background:var(--bay);border:2px solid var(--line);border-radius:6px;padding:.45em .9em;cursor:pointer;min-height:40px}
+button:focus-visible,canvas:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+a{color:inherit}
+.mono{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#app{display:grid;grid-template-rows:auto 1fr auto;height:100%;max-width:1400px;margin:0 auto;padding:8px;gap:8px}
+#hud{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:6px 10px}
+#hud .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px;letter-spacing:.02em}
+#hud .logo{height:22px;display:block}
+[data-theme=dark] .logo.std,[data-theme=light] .logo.rev{display:none!important}
+#wave{font-size:14px;color:var(--dim);min-width:10em}
+#timebar{flex:1;min-width:80px;height:10px;border:2px solid var(--line);border-radius:5px;overflow:hidden}
+#timebar i{display:block;height:100%;width:0;background:var(--bus)}
+#meter{display:flex;align-items:baseline;gap:8px}
+#meter b{font-size:22px;font-variant-numeric:tabular-nums}
+#meter span{font-size:13px;color:var(--dim)}
+#hud .tools{display:flex;gap:6px}
+#hud .tools button{min-height:36px;padding:.2em .6em;font-size:13px}
+#main{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:8px;min-height:0}
+#boardWrap{display:flex;flex-direction:column;min-height:0;background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:6px}
+#board{flex:1;width:100%;min-height:260px;display:block;border-radius:4px;touch-action:manipulation}
+#status{font-size:13px;padding:4px 4px 0;color:var(--dim);display:flex;gap:16px;flex-wrap:wrap}
+#status b{color:var(--ink);font-weight:600}
+#plan{background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+#plan h2{margin:0;font-size:15px;font-weight:600}
+#plan .sub{font-size:13px;color:var(--dim);margin:0}
+.dial{display:grid;grid-template-columns:1fr;gap:4px;background:var(--bay);border:2px solid var(--line);border-radius:8px;padding:6px 8px}
+.dial.sel{border-color:var(--focus)}
+.dial .lab{font-size:13px}
+.dial .ctl{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.dial .ctl button{width:40px;padding:0;font-size:20px;line-height:1}
+.dial .val{flex:1;text-align:center;font-size:14px;font-weight:600}
+.dial svg{width:30px;height:30px;display:block}
+.dial .live{font-size:12px;color:var(--dim)}
+.dial .live:empty{display:none}
+#apply{background:var(--key);color:var(--keyink);border-color:var(--key);font-weight:700;font-size:17px;min-height:48px;letter-spacing:.04em}
+#yaml{margin:0;font-size:12px;line-height:1.4;background:var(--bay2);border:2px solid var(--line);border-radius:6px;padding:6px 8px;white-space:pre;overflow:auto;color:var(--ink)}
+#log{background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:4px 10px;font-size:13px;min-height:2.2em;max-height:4.6em;overflow:hidden}
+#log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#log div:not(:first-child){color:var(--dim)}
+#overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,14,12,.62);padding:12px;z-index:5}
+#overlay.on{display:flex}
+#card{background:var(--card);color:var(--ink);border:3px solid var(--line);border-radius:10px;max-width:640px;width:100%;max-height:100%;overflow:auto;padding:18px 20px}
+#card h1{margin:0 0 6px;font-size:26px}
+#card h2{margin:0 0 8px;font-size:20px}
+#card h3{margin:14px 0 4px;font-size:15px}
+#card p{margin:6px 0}
+#card ul{margin:4px 0;padding-left:1.2em}
+#card li{margin:3px 0}
+#card .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#card .primary{background:var(--key);color:var(--keyink);border-color:var(--key);font-weight:700}
+#card .why{border-left:4px solid var(--bad);padding-left:10px}
+#card .ok{border-left:4px solid var(--ok);padding-left:10px}
+#card .miss{background:var(--bay);border:2px solid var(--line);border-radius:6px;padding:6px 10px;margin:6px 0}
+#card .q button{display:block;width:100%;text-align:left;margin:5px 0}
+#card .q button.right{border-color:var(--ok)}
+#card .q button.wrong{border-color:var(--bad)}
+#card .small{font-size:13px;color:var(--dim)}
+#card .logo{height:26px;margin-bottom:6px}
+#card kbd{font-family:inherit;border:1px solid var(--line);border-radius:4px;padding:0 .3em;font-size:13px}
+@media (max-width:820px){#main{grid-template-columns:1fr;grid-template-rows:minmax(300px,1fr) auto}#plan{overflow:visible}#app{height:auto;min-height:100%}#board{min-height:300px}}
+</style>
+</head>
+<body>
+<h1 class="sr">Reconcile, a desired-state defense game about Kubernetes and OpenShift</h1>
+<div id="app">
+  <header id="hud">
+    <div class="brand"><!--RH--><img class="logo rev" alt="Red Hat" src="%%LOGO_REVERSE%%"><img class="logo std" alt="Red Hat" src="%%LOGO_STANDARD%%"><!--/RH--><span>Reconcile</span></div>
+    <div id="wave">Title</div>
+    <div id="timebar" aria-hidden="true"><i></i></div>
+    <div id="meter" aria-live="off"><b id="serve">100%</b><span id="round">round 100%</span></div>
+    <div class="tools">
+      <button id="bPause" aria-label="Pause (P)">Pause</button>
+      <button id="bTheme" aria-label="Light or dark (L)">Light</button>
+      <button id="bMotion" aria-label="Pause motion (M)">Motion on</button>
+    </div>
+  </header>
+  <div id="main">
+    <section id="boardWrap" aria-label="The cluster">
+      <canvas id="board" tabindex="0" aria-label="The cluster: three nodes and the shop's pods"></canvas>
+      <div id="status" class="mono"></div>
+    </section>
+    <section id="plan" aria-label="The plan: Deployment shop">
+      <h2>The plan</h2>
+      <p class="sub">Deployment <span class="mono">shop</span>. This is the only thing you can change.</p>
+      <div id="dials"></div>
+      <button id="apply">APPLY</button>
+      <pre id="yaml" class="mono" aria-label="The plan that is live now"></pre>
+    </section>
+  </div>
+  <div id="log" aria-live="polite"></div>
+</div>
+<div id="overlay"><div id="card" role="dialog" aria-modal="true" aria-labelledby="cardTitle"></div></div>
+<script>
+'use strict';
+// ================= settings =================
+const Q = new URLSearchParams(location.search);
+const STORE = 'reconcile-settings';
+const SET = Object.assign({ theme: 'dark', motion: true, best: 0 }, (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
+const saveSet = () => { try { localStorage.setItem(STORE, JSON.stringify(SET)); } catch (e) {} };
+const reduceMotion = () => !SET.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ================= the facts the game uses (sources in docs/facts.md) =================
+const T = {
+  dt: 0.05, create: 1.0, warmBase: 0, warmSlow: 4, term: 0.8,
+  evict: 4,          // real default: 300 s (tolerationSeconds for not-ready/unreachable)
+  oomRun: 1.5, oomShow: 0.8, pullErr: 1.0,
+  backoff0: 2, backoffCap: 16, // real: 10 s doubling, capped at 300 s
+  nodeCap: 4,
+};
+const EXISTS = { 'shop:1.4': true, 'shop:1.5': true };
+const MEMS = [128, 256, 512];
+const DOCS = {
+  rs: ['ReplicaSet (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/'],
+  deploy: ['Deployments (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/workloads/controllers/deployment/'],
+  ocpdeploy: ['Deployments (OpenShift 5.0 docs)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/develop-deployments_kube_deployments'],
+  ctrl: ['Controllers (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/architecture/controller/'],
+  taint: ['Taint-based evictions (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/'],
+  res: ['Resource requests and limits (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/'],
+  life: ['Pod lifecycle and restart back-off (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/'],
+  probes: ['Liveness, readiness and startup probes (Kubernetes docs)', 'https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/'],
+  rolling: ['Rolling strategy (OpenShift 5.0 docs)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/develop-deployments_rolling_strategy'],
+  scale: ['Scaling manually (OpenShift 5.0 docs)', 'https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/develop-deployments_scaling_manually'],
+};
+
+// ================= random numbers (seeded, so tests can replay a round) =================
+let seed = +Q.get('seed') || 20261216;
+const rnd = () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const ALNUM = 'bcdfghjklmnpqrstvwxz2456789';
+const rid = (n) => Array.from({ length: n }, () => ALNUM[Math.floor(rnd() * ALNUM.length)]).join('');
+const hashOf = (sp) => { let h = 2166136261; for (const c of `${sp.image}|${sp.mem}|${sp.probe}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } let s = ''; h >>>= 0; for (let i = 0; i < 5; i++) { s += ALNUM[h % ALNUM.length]; h = Math.floor(h / ALNUM.length); } return s; };
+
+// ================= state =================
+let S;
+function freshState(short) {
+  return {
+    short, waves: short ? WAVES_SHORT() : WAVES_FULL(), wi: -1, phase: 'title', t: 0, wt: 0,
+    nodes: ['node-a', 'node-b', 'node-c'].map((name) => ({ name, up: true, downT: 0 })),
+    pods: [], spec: { replicas: 1, image: 'shop:1.4', mem: 128, probe: false }, draft: null,
+    unlocked: ['replicas'], imageOptions: ['shop:1.4', 'shop:1.5', 'shop:1.5.1'],
+    demand: 0.8, demandTarget: 0.8, memNeed: 100, warm: T.warmBase,
+    f: 1, served: 0, asked: 0, wServed: 0, wAsked: 0, win: {}, applies: 0, taps: 0, firstTap: true,
+    results: [], misses: [], sel: 0, podSel: 0, log: [], sweep: -1, revision: 1, revOf: {}, why: null, quit: false,
+    events: [], boss: null, checkQ: null, checkDone: false,
+  };
+}
+
+// ================= the cluster simulation =================
+function warmTime() { return S.warm; }
+function live() { return S.pods.filter((p) => p.state !== 'Terminating'); }
+function avail(p) { return p.state === 'Running' && p.ready; }
+function serving(p) { return avail(p) && p.warmLeft <= 0; }
+function newPod() {
+  const sp = S.spec, h = hashOf(sp);
+  const p = { id: rid(5), hash: h, image: sp.image, mem: sp.mem, probe: sp.probe, node: null, state: 'Pending', t: 0, ready: false, warmLeft: 0, oomT: 0, restarts: 0, born: S.t };
+  p.name = `shop-${h}-${p.id}`; S.pods.push(p); place(p); return p;
+}
+function place(p) {
+  const counts = S.nodes.map((n, i) => ({ i, n, c: S.pods.filter((q) => q.node === n.name && q.state !== 'Terminating').length }));
+  const ok = counts.filter((x) => x.n.up && x.c < T.nodeCap).sort((a, b) => a.c - b.c || a.i - b.i)[0];
+  if (ok) { p.node = ok.n.name; p.state = 'ContainerCreating'; p.t = T.create; }
+}
+function terminate(p) { if (p.state !== 'Terminating') { p.state = 'Terminating'; p.t = T.term; p.ready = false; } }
+function stepPod(p, dt) {
+  switch (p.state) {
+    case 'Pending': place(p); break;
+    case 'ContainerCreating':
+      if ((p.t -= dt) <= 0) {
+        if (!EXISTS[p.image]) { p.state = 'ErrImagePull'; p.t = T.pullErr; addLog(`${p.name}: ErrImagePull (${p.image} not found)`); }
+        else { p.state = 'Running'; p.warmLeft = warmTime(); p.ready = !p.probe; p.oomT = 0; }
+      }
+      break;
+    case 'ErrImagePull': if ((p.t -= dt) <= 0) { p.state = 'ImagePullBackOff'; p.t = 3; } break;
+    case 'ImagePullBackOff': if ((p.t -= dt) <= 0) { p.state = 'ErrImagePull'; p.t = T.pullErr; } break;
+    case 'Running':
+      if (p.warmLeft > 0) p.warmLeft -= dt;
+      p.ready = p.probe ? p.warmLeft <= 0 : true;
+      if (S.memNeed > p.mem) {
+        p.oomT += dt;
+        if (p.oomT >= T.oomRun) { p.state = 'OOMKilled'; p.t = T.oomShow; p.ready = false; p.restarts++; addLog(`${p.name}: OOMKilled (limit ${p.mem}Mi)`); }
+      } else p.oomT = 0;
+      break;
+    case 'OOMKilled':
+      if ((p.t -= dt) <= 0) { p.state = 'CrashLoopBackOff'; p.t = Math.min(T.backoffCap, T.backoff0 * 2 ** (p.restarts - 1)); }
+      break;
+    case 'CrashLoopBackOff':
+      if ((p.t -= dt) <= 0) { p.state = 'Running'; p.warmLeft = warmTime(); p.ready = !p.probe; p.oomT = 0; }
+      break;
+    case 'Unknown': if ((p.t -= dt) <= 0) { terminate(p); addLog(`${p.name}: evicted from ${p.node}`); } break;
+    case 'Terminating': if ((p.t -= dt) <= 0) p.gone = true; break;
+  }
+}
+// The Deployment and ReplicaSet controllers: make the current state match the plan.
+function reconcile() {
+  const H = hashOf(S.spec), R = S.spec.replicas;
+  const L = live(), cur = L.filter((p) => p.hash === H), old = L.filter((p) => p.hash !== H);
+  const worstFirst = (a, b) => (avail(a) - avail(b)) || (b.born - a.born);
+  if (!old.length) {
+    for (let i = cur.length; i < R; i++) newPod();
+    if (cur.length > R) cur.sort(worstFirst).slice(0, cur.length - R).forEach(terminate);
+    return;
+  }
+  const surge = Math.ceil(0.25 * R), maxUn = Math.floor(0.25 * R);
+  if (cur.length > R) cur.sort(worstFirst).slice(0, cur.length - R).forEach(terminate);
+  const canCreate = Math.min(R - cur.length, R + surge - L.length);
+  for (let i = 0; i < canCreate; i++) newPod();
+  const L2 = live(), cur2 = L2.filter((p) => p.hash === H), old2 = L2.filter((p) => p.hash !== H);
+  const curAvail = cur2.filter(avail).length;
+  const maxDown = L2.length - (R - maxUn) - (cur2.length - curAvail);
+  if (maxDown > 0) old2.sort(worstFirst).slice(0, maxDown).forEach(terminate);
+}
+function killNode(name) {
+  const n = S.nodes.find((x) => x.name === name); if (!n || !n.up) return;
+  n.up = false; n.downT = 0;
+  for (const p of S.pods) if (p.node === name && p.state !== 'Terminating') { p.state = 'Unknown'; p.ready = false; p.t = T.evict; }
+  addLog(`${name}: NotReady (stopped responding)`);
+}
+function reviveNodes() { for (const n of S.nodes) if (!n.up) { n.up = true; addLog(`${n.name}: Ready again`); } }
+function deletePods(k, by) {
+  const c = live().filter((p) => p.state !== 'Unknown').sort((a, b) => (serving(b) - serving(a)) || (rnd() - 0.5)).slice(0, k);
+  for (const p of c) { terminate(p); addLog(`${by || 'A teammate'} deleted pod ${p.name}`); }
+}
+function simStep(dt) {
+  S.t += dt; S.wt += dt;
+  for (const p of S.pods) stepPod(p, dt);
+  S.pods = S.pods.filter((p) => !p.gone);
+  reconcile();
+  // traffic: the Service sends requests to every ready pod; a pod still loading serves none
+  S.demand += Math.sign(S.demandTarget - S.demand) * Math.min(Math.abs(S.demandTarget - S.demand), 1.5 * dt);
+  const E = S.pods.filter(avail), G = E.filter(serving).length, D = S.demand;
+  const served = E.length ? G * Math.min(1, D / E.length) : 0;
+  S.f = D > 0 ? served / D : 1;
+  S.served += served * dt; S.asked += D * dt; S.wServed += served * dt; S.wAsked += D * dt;
+  for (const k in S.win) { const w = S.win[k]; if (S.wt >= w.a && S.wt < w.b) { w.s += served * dt; w.d += D * dt; } }
+  if (S.sweep >= 0) { S.sweep += dt / 0.9; if (S.sweep > 1) S.sweep = -1; }
+  // the wave's events
+  const W = S.waves[S.wi];
+  while (S.events.length && S.events[0].t <= S.wt) { const e = S.events.shift(); e.fn(); }
+  if (W && S.wt >= W.len) endWave();
+}
+const winFrac = (k) => { const w = S.win[k]; return w && w.d > 0 ? w.s / w.d : 1; };
+function watch(k, a, b) { S.win[k] = { a, b, s: 0, d: 0 }; }
+
+// ================= the waves =================
+const at = (t, fn) => ({ t, fn });
+function teammateApplies(change, who) {
+  Object.assign(S.spec, change); S.draft = Object.assign({}, S.spec); S.revision++;
+  addLog(`${who || 'A teammate'} applied ${Object.entries(change).map(([k, v]) => `${k}: ${fmt(k, v)}`).join(', ')}`);
+  renderPlan(); S.sweep = 0;
+}
+const W1 = () => ({
+  id: 'delete', name: 'A pod goes missing', len: 16,
+  learn: ['See what a ReplicaSet does when a pod disappears', 'Find out why one replica is a risky plan'],
+  intro: 'Your shop runs as one Deployment. A teammate is tidying up the cluster and deleting pods. Keep the shop serving.',
+  setup() { S.demandTarget = S.demand = 0.8; watch('second', 11, 14.5); },
+  events: [at(4, () => deletePods(1)), at(11, () => deletePods(1))],
+  pass: () => winFrac('second') >= 0.95,
+  miss: { saw: 'A pod was deleted while the plan said replicas: 1, so nothing served until the replacement started.', fix: 'Set replicas to 2 or more.', why: 'The ReplicaSet always replaces a deleted pod; you never recreate it by hand. With one replica, though, there is nothing serving while the new one starts.', doc: 'rs' },
+  youCan: 'explain why a deleted pod comes back by itself (the ReplicaSet keeps the replica count), and why you run more than one',
+});
+const W2 = () => ({
+  id: 'spike', name: 'Rush hour', len: 17,
+  learn: ['Handle more traffic by changing the plan', 'Watch desired and current state differ while new pods start'],
+  intro: 'A big sale starts in a few seconds.',
+  setup() { S.demandTarget = S.demand = 1.2; watch('spike', 8, 17); },
+  events: [at(3, () => { S.demandTarget = 4.6; addLog('Traffic is climbing fast'); })],
+  pass: () => winFrac('spike') >= 0.9,
+  wrong(prev, next) { if (next.replicas <= prev.replicas && S.demandTarget > 3 && (next.image !== prev.image || next.mem !== prev.mem || next.probe !== prev.probe)) return 'A new pod template replaces pods, but it doesn’t add any. Only more replicas adds capacity.'; },
+  miss: { saw: 'Traffic climbed and the pods you had couldn’t carry it.', fix: 'Raise replicas to 5 or more.', why: 'Each pod serves a share of the traffic. Scaling is a change to the plan (oc scale does the same); the controller then starts the extra pods.', doc: 'scale' },
+  youCan: 'scale an app by changing replicas in the plan, and read desired versus ready',
+});
+const W3 = () => ({
+  id: 'node', name: 'Node down', len: 17,
+  learn: ['See what happens to pods on a node that stops responding', 'Plan spare replicas so losing a node isn’t an outage'],
+  intro: 'The sale calms down a little. The hardware has had a long week.',
+  setup() { S.demandTarget = 3; watch('node', 4, 12); },
+  events: [at(4, () => { const by = S.nodes.filter((n) => n.up).map((n) => ({ n, c: S.pods.filter((p) => p.node === n.name && serving(p)).length })).sort((a, b) => b.c - a.c)[0]; if (by) killNode(by.n.name); }), at(14, reviveNodes)],
+  pass: () => winFrac('node') >= 0.85,
+  miss: { saw: 'A node stopped responding. Its pods went Unknown, waited out their timeout, and were then replaced on the other nodes; until then the rest had to carry the traffic.', fix: 'Keep enough replicas that the other nodes can carry the load: 5 or more here.', why: 'Pods on a lost node stay bound to it for a timeout (5 minutes by default; seconds in this game) before they’re evicted and the ReplicaSet replaces them.', doc: 'taint' },
+  youCan: 'say what happens to pods when their node fails, and why spare replicas matter',
+});
+const W4 = () => ({
+  id: 'image', name: 'Release day', len: 21, unlock: 'image',
+  learn: ['Watch a rolling update replace pods a few at a time', 'Undo a bad change by changing the plan back'],
+  intro: 'Version shop:1.5 is ready to go out. Ship it, then keep watching: other people can change the plan too.',
+  setup() { S.demandTarget = 3; watch('end', 16, 21); },
+  events: [at(10, () => teammateApplies({ image: 'shop:1.5.1' }))],
+  pass: () => EXISTS[S.spec.image] && winFrac('end') >= 0.9,
+  wrong(prev, next) { if (!EXISTS[prev.image] && next.image === prev.image && next.replicas !== prev.replicas) return `The plan still names ${prev.image}, an image the registry doesn’t have. More replicas only adds pods that can’t pull it.`; },
+  miss: { saw: 'A teammate changed the image to shop:1.5.1, a tag that doesn’t exist. New pods sat in ImagePullBackOff.', fix: 'Set the image back to a version that exists (shop:1.5) and apply.', why: 'Changing the pod template back is a rollback; kubectl rollout undo does it for you. Meanwhile the rolling update stalled on its own: maxUnavailable (25% by default) kept most old pods serving.', doc: 'deploy' },
+  youCan: 'read ImagePullBackOff, and roll back by changing the plan back (or rollout undo)',
+});
+const W5 = () => ({
+  id: 'oom', name: 'Big orders', len: 19, unlock: 'mem',
+  learn: ['Read OOMKilled and CrashLoopBackOff', 'Fix a crash loop in the plan, not on the pod'],
+  intro: 'A new feature launches: customers can now check out carts with hundreds of items.',
+  setup() { S.demandTarget = 3; S.memNeed = 100; watch('end', 15, 19); },
+  events: [at(2, () => { S.memNeed = 190; })],
+  pass: () => S.spec.mem >= S.memNeed && winFrac('end') >= 0.9,
+  wrong(prev, next) { if (S.memNeed > prev.mem && next.mem === prev.mem) return `Every pod gets the same ${prev.mem}Mi memory limit from the plan, so each new pod is OOMKilled the same way.`; },
+  miss: { saw: 'Pods used more memory than their limit: OOMKilled, then CrashLoopBackOff, again and again.', fix: 'Raise the memory limit to 256Mi or more.', why: 'The kernel kills a container that goes over its memory limit, and the kubelet restarts it with a growing delay (10 s, 20 s, 40 s… up to 5 minutes).', doc: 'res' },
+  youCan: 'read OOMKilled and CrashLoopBackOff, and fix them with the memory limit',
+});
+const W6 = () => ({
+  id: 'ready', name: 'Cold starts', len: 19, unlock: 'probe',
+  learn: ['See why a running pod isn’t always ready', 'Keep traffic away from pods until they can serve it'],
+  intro: 'The shop now loads its whole catalog when it starts, which takes a few seconds. Watch out for pods coming and going.',
+  setup() { S.demandTarget = 3; S.warm = T.warmSlow; watch('end', 12, 19); },
+  events: [at(3, () => deletePods(2)), at(8, () => { S.demandTarget = 4; addLog('Traffic is up a little'); }), at(13, () => deletePods(2))],
+  pass: () => S.spec.probe,
+  wrong(prev, next) { if (!prev.probe && !next.probe && next.replicas > prev.replicas) return 'New pods still get traffic the moment they start, before the catalog loads, so those requests fail.'; },
+  miss: { saw: 'New pods got traffic as soon as they started, before the catalog loaded, and those requests failed.', fix: 'Turn the readiness probe on.', why: 'Without a readiness probe a pod gets traffic as soon as it starts. With one, the pod gets traffic only after the probe passes; a failing probe takes it out of the Service.', doc: 'probes' },
+  youCan: 'tell running from ready, and use a readiness probe to keep traffic off pods that aren’t ready',
+});
+const WAVES_FULL = () => [W1(), W2(), W3(), W4(), W5(), W6(), BOSS()];
+const WAVES_SHORT = () => [Object.assign(W1(), { len: 15 }), Object.assign(W4(), { unlock: 'image' }), W5(), BOSS(true)];
+// The boss wave: everything at once, and a second try at every miss.
+const REPLAY = {
+  delete: { name: 'replicas cut to 1, then a pod deleted', ev(t, k) { return [at(t, () => teammateApplies({ replicas: 1 }, 'A cost-cutting script')), at(t + 4, () => { k.ok = S.spec.replicas >= 2; deletePods(1); })]; }, check: (k) => k.ok, miss: W1().miss },
+  spike: { name: 'a second rush', ev(t, k) { watch('r-spike', t + 4, t + 7); return [at(t, () => { S.demandTarget = 6.5; addLog('Traffic is climbing fast again'); })]; }, check: () => winFrac('r-spike') >= 0.9, miss: W2().miss },
+  node: { name: 'another node down', ev(t) { watch('r-node', t, t + 7); return [at(t, () => { const n = S.nodes.filter((x) => x.up).pop(); if (n) killNode(n.name); })]; }, check: () => winFrac('r-node') >= 0.85, miss: W3().miss },
+  image: { name: 'a bad image tag', ev(t, k) { return [at(t, () => { if (!S.imageOptions.includes('shop:16')) S.imageOptions.push('shop:16'); S.unlocked.includes('image') || S.unlocked.push('image'); teammateApplies({ image: 'shop:16' }); }), at(t + 8, () => { k.ok = !!EXISTS[S.spec.image]; })]; }, check: (k) => k.ok, miss: { ...W4().miss, saw: 'A teammate applied image shop:16 (a typo for 1.6, which doesn’t exist). New pods sat in ImagePullBackOff.', fix: 'Set the image back to a version that exists and apply.' } },
+  oom: { name: 'even bigger orders', ev(t, k) { return [at(t, () => { S.unlocked.includes('mem') || S.unlocked.push('mem'); renderPlan(); S.memNeed = Math.max(S.memNeed, 300); }), at(t + 9, () => { k.ok = S.spec.mem >= S.memNeed; })]; }, check: (k) => k.ok, miss: { ...W5().miss, fix: 'Raise the memory limit above what each pod now needs (512Mi).' } },
+  ready: { name: 'cold starts again', ev(t, k) { return [at(t, () => { S.unlocked.includes('probe') || S.unlocked.push('probe'); renderPlan(); S.warm = T.warmSlow; deletePods(3); }), at(t + 8, () => { k.ok = S.spec.probe; })]; }, check: (k) => k.ok, miss: W6().miss },
+};
+const BOSS = (short) => ({
+  id: 'boss', name: short ? 'Second tries' : 'Everything at once', len: 26, boss: true,
+  learn: ['Use everything from this round', 'Get a second try at anything you missed'],
+  intro: 'Trouble comes from every side now, including anything that caught you out earlier.',
+  setup() {
+    S.demandTarget = 3.5; const missed = S.misses.map((m) => m.id); let kinds = [...new Set(missed)];
+    if (!short) for (const k of ['spike', 'oom', 'image', 'node']) if (kinds.length < 3 && !kinds.includes(k)) kinds.push(k);
+    S.boss = kinds.map((kind, i) => ({ kind, k: {}, second: missed.includes(kind) }));
+    const gap = S.boss.length > 3 ? 7 : 9; this.events = []; S.boss.forEach((b, i) => { this.events.push(...REPLAY[b.kind].ev(3 + i * gap, b.k)); });
+    this.events.sort((a, b) => a.t - b.t); this.len = Math.max(short ? 14 : 24, 3 + (S.boss.length - 1) * gap + 11);
+    watch('boss', 0, this.len);
+  },
+  events: [], pass: () => winFrac('boss') >= 0.8,
+  miss: { saw: 'The cluster couldn’t keep up with everything at once.', fix: 'Read each pod’s status and change the one part of the plan it points to.', why: 'Every problem in this round had one fix in the plan; the controllers did the rest.', doc: 'ctrl' },
+  youCan: 'handle several kinds of trouble at once by changing only the plan',
+});
+
+// ================= flow =================
+function startRound(short) {
+  S = freshState(short); S.draft = Object.assign({}, S.spec);
+  for (let i = 0; i < S.spec.replicas; i++) newPod();
+  for (const p of S.pods) { p.state = 'Running'; p.ready = true; p.warmLeft = 0; }
+  nextWave();
+}
+function nextWave() {
+  S.wi++; const W = S.waves[S.wi];
+  if (!W) return endRound();
+  if (W.boss && S.short && !S.misses.length) return endRound();
+  S.wt = 0; S.wServed = 0; S.wAsked = 0; S.win = {};
+  reviveNodes();
+  if (W.unlock && !S.unlocked.includes(W.unlock)) S.unlocked.push(W.unlock);
+  W.setup(); S.events = W.events.slice().sort((a, b) => a.t - b.t);
+  renderPlan(); hud();
+  showWaveCard(W);
+}
+function endWave() {
+  const W = S.waves[S.wi]; const pct = S.wAsked ? S.wServed / S.wAsked : 1;
+  let ok = !!W.pass(); const res = { id: W.id, name: W.name, ok, pct };
+  S.results.push(res);
+  if (W.boss) {
+    for (const b of S.boss) { b.ok = REPLAY[b.kind].check(b.k); if (b.second) { const m = S.misses.find((x) => x.id === b.kind); if (m) m.second = b.ok; } else if (!b.ok) S.misses.push({ id: b.kind, name: `Boss: ${REPLAY[b.kind].name}`, ...REPLAY[b.kind].miss, boss: true }); }
+  } else if (!ok) S.misses.push({ id: W.id, name: W.name, ...W.miss });
+  S.events = [];
+  if (S.wi + 1 >= S.waves.length) return endRound();
+  if (W.boss) return endRound();
+  // between waves: say how it went; a miss teaches right away and stays until you move on
+  const missText = ok ? '' : `<div class="why"><p><b>What happened:</b> ${esc(W.miss.saw)}</p><p><b>Next time:</b> ${esc(W.miss.fix)}</p><p>${esc(W.miss.why)}</p></div><p class="small">This one comes back later for a second try.</p>`;
+  card(`<h2 id="cardTitle">${ok ? 'Held' : 'Missed'}: ${esc(W.name)}</h2><p>${Math.round(pct * 100)}% of requests served in this wave.</p>${ok ? `<div class="ok"><p>You can now ${esc(W.youCan)}.</p></div>` : missText}<div class="row"><button class="primary" data-act="next">Next wave</button></div>`, 'between');
+}
+function endRound(quit) {
+  S.quit = !!quit; S.phase = 'end';
+  const avail = S.asked ? S.served / S.asked : 1;
+  const score = Math.max(0, Math.round(avail * 1000) - 20 * S.taps - 5 * Math.max(0, S.applies - 8));
+  const best = Math.max(SET.best || 0, quit ? 0 : score); SET.best = best; saveSet();
+  const played = S.results; const okIds = played.filter((r) => r.ok).map((r) => r.id);
+  const can = S.waves.filter((w) => played.some((r) => r.id === w.id)).filter((w) => okIds.includes(w.id) || S.misses.some((m) => m.id === w.id && m.second)).map((w) => w.youCan);
+  const canLines = (can.length ? can : ['say why you change the plan instead of fixing pods: a controller keeps making what runs match what the plan says']).slice(0, 3);
+  const misses = S.misses.map((m) => `<div class="miss"><b>${esc(m.name)}</b>${m.second === true ? ' · second try: fixed' : m.second === false ? ' · second try: missed again' : ''}<p>${esc(m.saw)}</p><p><b>Right move:</b> ${esc(m.fix)}</p><p>${esc(m.why)}</p><p class="small">Read more: ${esc(DOCS[m.doc][0])}, <span class="mono">${esc(DOCS[m.doc][1])}</span></p></div>`).join('');
+  S.checkQ = pickQuestion();
+  const q = S.checkQ;
+  card(`<h2 id="cardTitle">${quit ? 'Round stopped' : 'Round over'}</h2>
+    <p>${Math.round(avail * 1000) / 10}% of requests served · ${S.applies} plan changes · ${S.taps} pod taps · score ${score} (best ${best})</p>
+    <h3>You can now…</h3><ul>${canLines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+    <h3>${S.misses.length ? 'What you missed' : 'Nothing missed'}</h3>${misses || '<p>Every wave held. The controllers did the work; you only changed the plan.</p>'}
+    <h3>One question</h3><div class="q" id="q"><p>${esc(q.q)}</p>${q.opts.map((o, i) => `<button data-act="answer" data-i="${i}">${esc(o)}</button>`).join('')}<p id="qwhy" aria-live="polite"></p></div>
+    <h3>Go deeper</h3><ul><li>${esc(DOCS.ocpdeploy[0])}: <span class="mono">${esc(DOCS.ocpdeploy[1])}</span></li><li>${esc(DOCS.ctrl[0])}: <span class="mono">${esc(DOCS.ctrl[1])}</span></li></ul>
+    <p><b>Next:</b> play <b>Scheduler</b> to see how pods are placed on nodes, then the OpenShift deck in the hub.</p>
+    <div class="row"><button class="primary" data-act="again">Play again</button><button data-act="again-other">${S.short ? 'Full round' : 'Short round'}</button></div>`, 'end');
+}
+function pickQuestion() {
+  const QS = {
+    oom: { q: 'A pod shows OOMKilled, then CrashLoopBackOff, over and over. What do you change in the plan?', opts: ['replicas', 'the image', 'the memory limit', 'the readiness probe'], a: 2, why: 'The container goes over its memory limit, so the kernel kills it. Every replacement gets the same limit from the plan, so raise the limit.' },
+    image: { q: 'During an update, new pods show ImagePullBackOff. What fixes it?', opts: ['Raise replicas', 'Set the image back to a version that exists', 'Delete the stuck pods', 'Raise the memory limit'], a: 1, why: 'The node can’t pull that image. Deleted pods come back with the same broken image; change the plan back (a rollback).' },
+    delete: { q: 'You delete a pod that belongs to a Deployment. What happens next?', opts: ['It stays gone until someone recreates it', 'Its ReplicaSet creates a replacement', 'The node restarts', 'The Deployment is deleted too'], a: 1, why: 'The ReplicaSet keeps the number of pods the plan asks for, so it creates a new one.' },
+    ready: { q: 'New pods get traffic before they finish starting, and those requests fail. What helps?', opts: ['A readiness probe', 'A higher memory limit', 'Fewer replicas', 'A new image tag'], a: 0, why: 'A readiness probe keeps a pod out of the Service until it passes.' },
+  };
+  const missed = S.misses.map((m) => m.id).find((id) => QS[id]);
+  return QS[missed || ['oom', 'image', 'delete', 'ready'][Math.floor(rnd() * 4)]];
+}
+
+// ================= input: the plan =================
+const FIELDS = {
+  replicas: { lab: 'replicas', get: (sp) => sp.replicas, step(d) { S.draft.replicas = Math.max(1, Math.min(8, S.draft.replicas + d)); }, n: () => 8, idx: (v) => v - 1 },
+  image: { lab: 'image', step(d) { const o = S.imageOptions, i = o.indexOf(S.draft.image); S.draft.image = o[Math.max(0, Math.min(o.length - 1, (i < 0 ? 0 : i) + d))]; }, n: () => S.imageOptions.length, idx: (v) => S.imageOptions.indexOf(v) },
+  mem: { lab: 'memory limit', step(d) { const i = MEMS.indexOf(S.draft.mem); S.draft.mem = MEMS[Math.max(0, Math.min(MEMS.length - 1, i + d))]; }, n: () => MEMS.length, idx: (v) => MEMS.indexOf(v) },
+  probe: { lab: 'readiness probe', step(d) { S.draft.probe = d > 0; }, n: () => 2, idx: (v) => (v ? 1 : 0) },
+};
+const ORDER = ['replicas', 'image', 'mem', 'probe'];
+function fmt(k, v) { return k === 'mem' ? `${v}Mi` : k === 'probe' ? (v ? 'on' : 'off') : String(v); }
+function fields() { return ORDER.filter((k) => S.unlocked.includes(k)); }
+function renderPlan() {
+  if (!S) return;
+  const fs = fields(); if (S.sel >= fs.length) S.sel = fs.length - 1;
+  $('dials').innerHTML = fs.map((k, i) => {
+    const f = FIELDS[k], v = S.draft[k], n = f.n(), ix = Math.max(0, f.idx(v)), ang = -135 + (n > 1 ? (270 * ix) / (n - 1) : 0);
+    const changed = v !== S.spec[k];
+    return `<div class="dial${i === S.sel ? ' sel' : ''}" data-k="${k}"><span class="lab mono">${f.lab}:</span><span class="ctl"><button data-act="dec" data-k="${k}" aria-label="Lower ${f.lab}">−</button><svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12" fill="none" stroke="currentColor" stroke-width="2"/><line x1="15" y1="15" x2="${15 + 9 * Math.sin((ang * Math.PI) / 180)}" y2="${15 - 9 * Math.cos((ang * Math.PI) / 180)}" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span class="val mono" aria-live="polite">${esc(fmt(k, v))}</span><button data-act="inc" data-k="${k}" aria-label="Raise ${f.lab}">+</button></span><span class="live mono">${changed ? `live now: ${esc(fmt(k, S.spec[k]))} (not applied)` : ''}</span></div>`;
+  }).join('');
+  const sp = S.spec;
+  $('yaml').textContent = `spec:\n  replicas: ${sp.replicas}\n  template:\n    containers:\n    - image: ${sp.image}\n      resources:\n        limits:\n          memory: ${sp.mem}Mi${S.unlocked.includes('probe') ? `\n      readinessProbe: ${sp.probe ? 'httpGet /ready' : 'none'}` : ''}`;
+}
+function nudge(k, d) { if (S.phase !== 'play') return; FIELDS[k].step(d); renderPlan(); }
+function apply() {
+  if (S.phase !== 'play') return;
+  const prev = Object.assign({}, S.spec), next = Object.assign({}, S.draft);
+  const changed = ORDER.filter((k) => prev[k] !== next[k]);
+  if (!changed.length) { addLog('Apply: the plan didn’t change, so nothing happens'); return; }
+  S.applies++; Object.assign(S.spec, next); S.sweep = 0;
+  const tmpl = changed.some((k) => k !== 'replicas');
+  addLog(`You applied ${changed.map((k) => `${FIELDS[k].lab}: ${fmt(k, next[k])}`).join(', ')}${tmpl ? ' (new pod template: rolling update)' : ''}`);
+  renderPlan();
+  const W = S.waves[S.wi]; const w = W && W.wrong && W.wrong(prev, next);
+  if (w) why('That change can’t fix this', w, 'Look at the status the pods show and change the part of the plan it points to.');
+}
+// ================= input: the pods (the temptation) =================
+function tapPod(p) {
+  if (S.phase !== 'play' || !p) return;
+  S.taps++; addLog(`You tried to repair ${p.name} by hand`);
+  why('Hands off the pods', `You can’t repair a pod by hand, and in Kubernetes you don’t need to. Pods are replaced, not fixed: a controller compares the plan (desired state) with what’s running (current state) and makes them match.`, S.firstTap ? 'Change the plan instead. Every fix in this game is on the plan.' : 'Change the plan instead.');
+  S.firstTap = false;
+}
+
+// ================= cards =================
+let cardKind = null, cardShownAt = 0;
+function card(html, kind) {
+  cardKind = kind; cardShownAt = performance.now();
+  $('card').innerHTML = html; $('overlay').classList.add('on');
+  const b = $('card').querySelector('.primary') || $('card').querySelector('button'); if (b) setTimeout(() => b.focus(), 0);
+  if (S && kind !== 'end') S.phase = kind;
+}
+function closeCard() { $('overlay').classList.remove('on'); cardKind = null; }
+function why(title, what, then) {
+  S.why = { title, what }; const back = S.phase;
+  card(`<h2 id="cardTitle">${esc(title)}</h2><div class="why"><p>${esc(what)}</p><p><b>${esc(then)}</b></p></div><p class="small">The game is paused. Read it, then carry on.</p><div class="row"><button class="primary" data-act="resume">Back to the cluster</button></div>`, 'why');
+}
+function showTitle() {
+  S = S || freshState(false); S.phase = 'title';
+  card(`<!--RH--><img class="logo rev" alt="Red Hat" src="%%LOGO_REVERSE%%"><img class="logo std" alt="Red Hat" src="%%LOGO_STANDARD%%"><!--/RH--><h1 id="cardTitle">Reconcile</h1>
+  <p><b>You’ll learn</b> why you never fix pods by hand in Kubernetes and OpenShift: you change the plan (the desired state), and controllers make the cluster match it. You’ll also learn which part of a Deployment fixes which kind of trouble, and how a bad update gets rolled back.</p>
+  <h3>How to play</h3>
+  <ul><li>Trouble hits the cluster: deleted pods, traffic spikes, dead nodes, bad releases.</li><li>You can’t touch the pods. Change the plan on the right and press <b>Apply</b>; the controllers do the rest.</li><li>Keep the shop serving. A round is about two minutes.</li></ul>
+  <p class="small">Keyboard: <kbd>↑</kbd><kbd>↓</kbd> pick a setting, <kbd>←</kbd><kbd>→</kbd> change it, <kbd>Enter</kbd> apply, <kbd>P</kbd> pause, <kbd>L</kbd> light or dark, <kbd>M</kbd> pause motion; on the cluster, <kbd>[</kbd><kbd>]</kbd> pick a pod and <kbd>X</kbd> tries to fix it by hand. Touch: <b>−</b> / <b>+</b> and Apply. Gamepad: d-pad, <b>A</b> apply, <b>Start</b> pause.</p>
+  <div class="row"><button class="primary" data-act="start">Start (Enter)</button><button data-act="short">Short round (about 1 minute)</button></div>`, 'title');
+}
+function showWaveCard(W) {
+  const n = S.waves.length, i = S.wi + 1;
+  const unlock = W.unlock ? `<p><b>New on the plan:</b> <span class="mono">${esc(FIELDS[W.unlock].lab)}</span>.</p>` : '';
+  const tip = S.wi === 0 ? '<p class="small">Try it: use − / + (or ← →) on the plan, then Apply (Enter). Tapping a pod won’t help, and you can try that too.</p>' : '';
+  card(`<h2 id="cardTitle">Wave ${i} of ${n}: ${esc(W.name)}</h2><p>${esc(W.intro)}</p><p><b>In this wave you’ll learn to:</b></p><ul>${W.learn.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${unlock}${tip}<div class="row"><button class="primary" data-act="go">Go (Enter)</button></div>`, 'wave');
+}
+function showPause() {
+  if (!S || S.phase !== 'play') return;
+  card(`<h2 id="cardTitle">Paused</h2><ul><li>Trouble hits the cluster. You can’t touch the pods.</li><li>Change the plan and press Apply; controllers make the cluster match it.</li><li>Read each pod’s status to decide what to change.</li></ul><div class="row"><button class="primary" data-act="resume">Resume</button><button data-act="restart">Restart</button><button data-act="quit">Stop and see results</button></div>`, 'pause');
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  act(b.dataset.act, b);
+});
+function act(a, b) {
+  switch (a) {
+    case 'start': closeCard(); startRound(Q.get('booth') === '1'); break;
+    case 'short': closeCard(); startRound(true); break;
+    case 'go': case 'resume': closeCard(); S.phase = 'play'; $('board').focus({ preventScroll: true }); break;
+    case 'next': closeCard(); nextWave(); break;
+    case 'restart': closeCard(); startRound(S.short); break;
+    case 'quit': closeCard(); endRound(true); break;
+    case 'again': closeCard(); startRound(S.short); break;
+    case 'again-other': closeCard(); startRound(!S.short); break;
+    case 'dec': nudge(b.dataset.k, -1); break;
+    case 'inc': nudge(b.dataset.k, +1); break;
+    case 'answer': {
+      const q = S.checkQ, i = +b.dataset.i, btns = [...$('q').querySelectorAll('button')];
+      btns.forEach((x, j) => { x.classList.toggle('right', j === q.a); if (j === i && i !== q.a) x.classList.add('wrong'); x.setAttribute('aria-disabled', 'true'); });
+      $('qwhy').textContent = `${i === q.a ? 'Right.' : `Not quite: the answer is “${q.opts[q.a]}”.`} ${q.why}`; S.checkDone = true; break;
+    }
+  }
+}
+$('apply').addEventListener('click', apply);
+$('bPause').addEventListener('click', () => (S && S.phase === 'pause' ? act('resume') : showPause()));
+$('bTheme').addEventListener('click', toggleTheme);
+$('bMotion').addEventListener('click', toggleMotion);
+$('dials').addEventListener('click', (e) => { const d = e.target.closest('.dial'); if (d && S) { S.sel = fields().indexOf(d.dataset.k); renderPlan(); } });
+function toggleTheme() { SET.theme = SET.theme === 'dark' ? 'light' : 'dark'; saveSet(); applySettings(); }
+function toggleMotion() { SET.motion = !SET.motion; saveSet(); applySettings(); }
+function applySettings() {
+  document.documentElement.dataset.theme = SET.theme; $('bTheme').textContent = SET.theme === 'dark' ? 'Light' : 'Dark';
+  $('bMotion').textContent = SET.motion ? 'Motion on' : 'Motion off'; $('bMotion').setAttribute('aria-pressed', String(!SET.motion)); colors = null;
+}
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key;
+  if (k === 'l' || k === 'L') { toggleTheme(); return; }
+  if (k === 'm' || k === 'M') { toggleMotion(); return; }
+  if (cardKind) {
+    if (k === 'Escape' && (cardKind === 'pause' || cardKind === 'why')) { e.preventDefault(); act('resume'); }
+    return; // buttons in the card handle Enter and Space themselves
+  }
+  if (!S || S.phase !== 'play') return;
+  if (k === 'p' || k === 'P' || k === 'Escape') { e.preventDefault(); showPause(); return; }
+  const onBoard = document.activeElement === $('board');
+  const fs = fields();
+  if (k === 'ArrowUp') { e.preventDefault(); S.sel = (S.sel + fs.length - 1) % fs.length; renderPlan(); }
+  else if (k === 'ArrowDown') { e.preventDefault(); S.sel = (S.sel + 1) % fs.length; renderPlan(); }
+  else if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); nudge(fs[S.sel], k === 'ArrowLeft' ? -1 : 1); }
+  else if (k === 'Enter' && (onBoard || document.activeElement === document.body)) { e.preventDefault(); apply(); }
+  else if (onBoard && (k === '[' || k === ']')) { const ps = shownPods(); if (ps.length) { S.podSel = (S.podSel + (k === ']' ? 1 : ps.length - 1)) % ps.length; } }
+  else if (onBoard && (k === 'x' || k === 'X')) { tapPod(shownPods()[S.podSel]); }
+});
+
+// ================= gamepad =================
+let padPrev = [];
+function pollPad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : []; const gp = [...pads].find((p) => p);
+  if (!gp) return; const now = gp.buttons.map((b) => b.pressed), edge = (i) => now[i] && !padPrev[i]; padPrev = now;
+  const key = (k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+  if (cardKind) { if (edge(0)) { const b = document.activeElement && document.activeElement.closest('#card button') || $('card').querySelector('.primary'); if (b) b.click(); } if (edge(12) || edge(13)) moveCardFocus(edge(13) ? 1 : -1); if (edge(9) && cardKind === 'pause') act('resume'); return; }
+  if (edge(12)) key('ArrowUp'); if (edge(13)) key('ArrowDown'); if (edge(14)) key('ArrowLeft'); if (edge(15)) key('ArrowRight');
+  if (edge(0)) apply(); if (edge(9)) showPause();
+  if (edge(4) || edge(5)) { const ps = shownPods(); if (ps.length) S.podSel = (S.podSel + (edge(5) ? 1 : ps.length - 1)) % ps.length; }
+  if (edge(2)) tapPod(shownPods()[S.podSel]);
+}
+function moveCardFocus(d) { const bs = [...$('card').querySelectorAll('button')]; const i = bs.indexOf(document.activeElement); const n = bs[(i + d + bs.length) % bs.length]; if (n) n.focus(); }
+
+// ================= the board (a flat control-room mimic panel) =================
+const cv = $('board'), ctx = cv.getContext('2d');
+let colors = null, hit = [];
+function css(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function pal() { if (!colors) colors = Object.fromEntries(['bg', 'panel', 'bay', 'bay2', 'ink', 'dim', 'line', 'bus', 'ok', 'warn', 'bad', 'focus', 'hatch'].map((k) => [k, css('--' + k)])); return colors; }
+function shownPods() { return S ? S.nodes.flatMap((n) => S.pods.filter((p) => p.node === n.name)).concat(S.pods.filter((p) => !p.node)) : []; }
+const BAD = new Set(['OOMKilled', 'CrashLoopBackOff', 'ErrImagePull', 'ImagePullBackOff']);
+function podLabel(p) {
+  const rs = p.restarts ? `restarts ${p.restarts}` : '';
+  if (p.state === 'Running') return p.ready ? (p.warmLeft > 0 ? ['Running 1/1', 'loading catalog…'] : ['Running 1/1', rs]) : ['Running 0/1', 'not ready yet'];
+  if (p.state === 'CrashLoopBackOff') return ['CrashLoopBackOff', `restarts ${p.restarts}`];
+  return [p.state, ''];
+}
+function draw(now) {
+  const c = pal(), dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = c.bay2; ctx.fillRect(0, 0, W, H);
+  if (!S) return;
+  const mono = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  const m = 10, busY = 34, trayH = 40, bayTop = 70, bayH = H - bayTop - trayH - m, gap = 8, bayW = (W - 2 * m - 2 * gap) / 3;
+  // the Service and the traffic bus
+  ctx.fillStyle = c.bus; ctx.fillRect(m, busY - 5, W - 2 * m, 10);
+  ctx.font = `12px ${mono}`; ctx.textBaseline = 'middle'; const svc = `Service shop · ${S.demand.toFixed(1)}k req/s`, sw = ctx.measureText(svc).width + 12;
+  ctx.fillStyle = c.panel; ctx.strokeStyle = c.line; ctx.lineWidth = 2; ctx.fillRect(m, 6, sw, 22); ctx.strokeRect(m, 6, sw, 22);
+  ctx.fillStyle = c.ink; ctx.fillText(svc, m + 6, 17);
+  if (S.sweep >= 0 && !reduceMotion()) { const x = m + S.sweep * (W - 2 * m); ctx.fillStyle = c.focus; ctx.fillRect(x - 20, busY - 5, 40, 10); }
+  hit = [];
+  const shown = shownPods(); const selP = shown[S.podSel % Math.max(1, shown.length)];
+  const focused = document.activeElement === cv;
+  S.nodes.forEach((n, i) => {
+    const x = m + i * (bayW + gap);
+    ctx.fillStyle = n.up ? c.bus : c.hatch; ctx.fillRect(x + bayW / 2 - 3, busY + 5, 6, bayTop - busY - 5);
+    ctx.fillStyle = c.bay; ctx.fillRect(x, bayTop, bayW, bayH); ctx.strokeStyle = c.line; ctx.lineWidth = 2; ctx.strokeRect(x, bayTop, bayW, bayH);
+    if (!n.up) { ctx.save(); ctx.beginPath(); ctx.rect(x, bayTop, bayW, bayH); ctx.clip(); ctx.strokeStyle = c.hatch; ctx.lineWidth = 3; for (let k = -bayH; k < bayW; k += 16) { ctx.beginPath(); ctx.moveTo(x + k, bayTop + bayH); ctx.lineTo(x + k + bayH, bayTop); ctx.stroke(); } ctx.restore(); }
+    ctx.fillStyle = c.ink; ctx.font = `600 13px ${mono}`; ctx.fillText(n.name, x + 8, bayTop + 14);
+    ctx.font = `12px ${mono}`; ctx.fillStyle = n.up ? c.dim : c.bad; const st = n.up ? 'Ready' : 'NotReady'; ctx.fillText(st, x + bayW - 8 - ctx.measureText(st).width, bayTop + 14);
+    const pods = S.pods.filter((p) => p.node === n.name), slotH = (bayH - 30) / T.nodeCap;
+    pods.slice(0, T.nodeCap + 2).forEach((p, j) => {
+      const y = bayTop + 28 + Math.min(j, T.nodeCap - 1) * slotH + (j >= T.nodeCap ? 6 : 0);
+      drawPod(p, x + 6, y, bayW - 12, Math.max(30, slotH - 4), c, mono, now, focused && p === selP);
+    });
+  });
+  // pods with no node yet
+  const pend = S.pods.filter((p) => !p.node);
+  ctx.fillStyle = c.dim; ctx.font = `12px ${mono}`; ctx.fillText(`Pending (no node has room): ${pend.length}`, m, H - trayH / 2 - 2);
+  pend.slice(0, 6).forEach((p, j) => { const x = m + 230 + j * 26; lamp(x, H - trayH / 2 - 2, 8, p, c, now); hit.push({ x: x - 10, y: H - trayH, w: 20, h: trayH, p }); });
+}
+function lamp(cx, cy, r, p, c, now) {
+  const blink = !reduceMotion() && BAD.has(p.state) && Math.floor(now / 1000) % 2 === 1;
+  ctx.lineWidth = 2.5;
+  if (p.state === 'Running' && p.ready) { ctx.fillStyle = p.warmLeft > 0 ? c.warn : c.ok; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill(); ctx.strokeStyle = c.ink; ctx.stroke(); return; }
+  if (BAD.has(p.state)) { ctx.strokeStyle = blink ? c.dim : c.bad; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); const d = r * 0.55; ctx.beginPath(); ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d); ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d); ctx.stroke(); return; }
+  ctx.strokeStyle = p.state === 'Terminating' ? c.hatch : c.dim; ctx.setLineDash(p.state === 'Running' ? [] : [3, 3]); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+  if (p.state === 'Unknown') { ctx.fillStyle = c.dim; ctx.font = `600 ${Math.round(r * 1.3)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('?', cx, cy + 1); ctx.textAlign = 'left'; }
+}
+function drawPod(p, x, y, w, h, c, mono, now, sel) {
+  const r = Math.min(11, h * 0.3), cx = x + r + 4, cy = y + h / 2;
+  lamp(cx, cy, r, p, c, now);
+  const [s1, s2] = podLabel(p), tx = cx + r + 8, maxW = x + w - tx;
+  ctx.font = `600 12px ${mono}`; ctx.fillStyle = BAD.has(p.state) ? c.bad : p.state === 'Terminating' ? c.dim : c.ink;
+  fitText(s1, tx, cy - (s2 || w > 170 ? 7 : 0), maxW);
+  ctx.font = `12px ${mono}`; ctx.fillStyle = c.dim;
+  const sub = s2 || (w > 170 ? p.name : ''); if (sub) fitText(sub, tx, cy + 8, maxW);
+  if (sel) { ctx.strokeStyle = c.focus; ctx.lineWidth = 2; ctx.strokeRect(x - 2, y, w + 4, h); }
+  hit.push({ x, y, w, h, p });
+}
+function fitText(s, x, y, maxW) {
+  if (ctx.measureText(s).width <= maxW) { ctx.fillText(s, x, y); return; }
+  const parts = s.includes(' ') ? s.split(/(?= )/) : s.split(/(?=[A-Z])/); // e.g. Running / 1/1, ImagePull / BackOff on narrow screens
+  if (parts.length > 1) { const mid = Math.ceil(parts.length / 2); ctx.fillText(parts.slice(0, mid).join('').trim(), x, y - 6); ctx.fillText(parts.slice(mid).join('').trim(), x, y + 7); return; }
+  let t = s; while (t.length > 3 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1); ctx.fillText(t + '…', x, y);
+}
+cv.addEventListener('click', (e) => {
+  if (!S || S.phase !== 'play') return; const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const h = hit.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h); if (h) tapPod(h.p);
+});
+
+// ================= HUD, log =================
+function addLog(s) { if (!S) return; S.log.unshift(s); S.log = S.log.slice(0, 3); $('log').innerHTML = S.log.map((l) => `<div>${esc(l)}</div>`).join(''); }
+function hud() {
+  if (!S) return; const W = S.waves[S.wi];
+  $('wave').textContent = W ? `Wave ${S.wi + 1}/${S.waves.length}: ${W.name}` : 'Reconcile';
+  $('timebar').firstChild.style.width = W ? `${Math.min(100, (S.wt / W.len) * 100)}%` : '0';
+  $('serve').textContent = `serving ${Math.round(S.f * 100)}%`;
+  $('round').textContent = `round ${S.asked ? Math.round((S.served / S.asked) * 1000) / 10 : 100}%`;
+  const L = live(), H = hashOf(S.spec);
+  $('status').innerHTML = `<span>deployment/shop</span><span>READY <b>${S.pods.filter(avail).length}/${S.spec.replicas}</b></span><span>UP-TO-DATE <b>${L.filter((p) => p.hash === H).length}</b></span><span>AVAILABLE <b>${S.pods.filter(avail).length}</b></span><span>pod template ${H}</span>`;
+}
+let lastAria = 0;
+function ariaSummary(now) {
+  if (now - lastAria < 3000 || !S) return; lastAria = now;
+  cv.setAttribute('aria-label', 'The cluster. ' + S.nodes.map((n) => `${n.name} ${n.up ? 'Ready' : 'NotReady'}: ${S.pods.filter((p) => p.node === n.name).map((p) => podLabel(p)[0]).join(', ') || 'no pods'}`).join('. ') + `. Serving ${Math.round(S.f * 100)} percent.`);
+}
+
+// ================= main loop =================
+let last = performance.now(), acc = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S && S.phase === 'play' && !window.RC_MANUAL) { acc += dt; while (acc >= T.dt) { simStep(T.dt); acc -= T.dt; if (S.phase !== 'play') { acc = 0; break; } } }
+  pollPad(); hud(); draw(now); ariaSummary(now);
+  requestAnimationFrame(frame);
+}
+// for tests: advance the simulation by a number of seconds, step by step
+window.RC = { advance(sec) { const n = Math.round(sec / T.dt); for (let i = 0; i < n && S.phase === 'play'; i++) simStep(T.dt); hud(); }, get S() { return S; }, T, EXISTS, hashOf, apply, nudge, tapPod, act, startRound, showTitle, fields, serving, avail };
+applySettings(); showTitle(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

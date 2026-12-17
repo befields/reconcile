@@ -1,6 +1,6 @@
 # Reconcile: design (draft for review, 2026-12-16)
 
-**Genre:** hands-off defense, real time. **Round:** about 2 minutes: 6 short waves and a boss wave. **Status:** look chosen (C, mimic board); nothing built yet.
+**Genre:** hands-off defense, real time. **Round:** about 2 minutes: 6 short waves and a boss wave. **Status:** built (v0.1, branch `build`). Changes from this draft while building: the autoscaler is left for a later wave; the score is served % minus pod taps, with the best score kept (no top-10 table); the boss wave is called "Second tries" in the short round and is skipped there when nothing was missed.
 
 **Its one job (for the arcade table):** after playing you can say why you change the desired state instead of fixing pods by hand, and which field in a Deployment fixes which kind of trouble.
 
