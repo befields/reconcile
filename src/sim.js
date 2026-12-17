@@ -16,7 +16,9 @@ export const T = {
   range: 6.5, fire: 0.62,
   vaultRange: 7, vaultFire: 0.9, vaultDmg: 2.6,
   gadgetFloor: 0.08, // weapon towers can't take a visitor below this share of its health
-  startGold: 200,   // the least gold any chapter starts with
+  startGold: 200,
+  raidRange: 6,      // a raider stops this close to one of your app's towers
+  raidFuse: 2,       // and its fuse burns this long before it throws (time to shoot it down)   // the least gold any chapter starts with
   jobRange: 7.5, jobFire: 1.1, jobShots: 6, jobDmg: 0.7, blast: 2.2,
   cronEvery: 8, cronShots: 2,
   beaconRange: 4.8, beaconSlow: 0.4,
@@ -395,7 +397,7 @@ export function createGame(opts = {}) {
   // ---------- questions and upgrades ----------
   api.question = () => {
     if (S.quizDone || S.phase !== 'build' || (S.wi === 0 && ch.n === 1)) return null;
-    const id = S.quizQueue[0];
+    const id = S.quizQueue.find((x) => !S.rightIds.includes(x));
     return id ? { id, ...QUIZ[id] } : null;
   };
   api.answer = (id, choice) => {
@@ -405,6 +407,7 @@ export function createGame(opts = {}) {
     const right = choice === q.a;
     S.asked.push({ id, right });
     if (right) {
+      S.rightIds.push(id);
       S.stars++; S.gold += api.bigReward();
       const kind = POWERS[S.powerTurn++ % POWERS.length].id; S.power[kind]++;
       ev('star', { power: kind });
@@ -418,21 +421,26 @@ export function createGame(opts = {}) {
   // (the big between-wave questions are kept apart, so the same question doesn't keep coming back)
   const shuffled = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const earlier = CHAPTERS.filter((c) => c.n < ch.n);
-  S.quickQueue = [...shuffled(ch.quick || []), ...shuffled(earlier.flatMap((c) => [...(c.quick || []), ...c.quiz]))];
+  // Every question in the chapter's bank can come up, between waves or during a wave. One answered right isn't asked
+  // again in the chapter (the knowledge check at the end goes over the key ones); a missed one comes back.
+  S.rightIds = [];
+  S.quizQueue = shuffled([...ch.quiz, ...(ch.quick || [])]);
+  S.quickQueue = [...shuffled([...(ch.quick || []), ...ch.quiz]), ...shuffled(earlier.flatMap((c) => [...(c.quick || []), ...c.quiz]))];
   const refillQuick = () => {
-    const recent = new Set(S.asked.slice(-6).map((a) => a.id));
+    const recent = new Set(S.asked.slice(-8).map((a) => a.id));
     const all = [...(ch.quick || []), ...ch.quiz, ...earlier.flatMap((c) => [...(c.quick || []), ...c.quiz])];
-    S.quickQueue = shuffled(all.filter((id) => !recent.has(id)));
+    const fresh = all.filter((id) => !recent.has(id) && !S.rightIds.includes(id));
+    S.quickQueue = shuffled(fresh.length ? fresh : all.filter((id) => !recent.has(id)));
   };
   api.quickReward = () => 30 + 5 * ch.n;
-  api.quickQuestion = () => { if (S.phase !== 'wave') return null; if (!S.quickQueue.length) refillQuick(); const id = S.quickQueue[0]; return id ? { id, ...QUIZ[id] } : null; };
+  api.quickQuestion = () => { if (S.phase !== 'wave') return null; S.quickQueue = S.quickQueue.filter((x) => !S.rightIds.includes(x) || !ch.quiz.concat(ch.quick || []).includes(x)); if (!S.quickQueue.length) refillQuick(); const id = S.quickQueue[0]; return id ? { id, ...QUIZ[id] } : null; };
   api.answerQuick = (id, choice) => {
     const q = QUIZ[id]; if (!q) return null;
     S.quickQueue = S.quickQueue.filter((x) => x !== id);
     const right = choice === q.a;
     S.asked.push({ id, right, quick: true });
     let power = null;
-    if (right) { S.gold += api.quickReward(); S.quickRight = (S.quickRight || 0) + 1; if (S.quickRight % 2 === 0) { power = POWERS[S.powerTurn++ % POWERS.length].id; S.power[power]++; } ev('quick-right', { power }); }
+    if (right) { S.rightIds.push(id); S.gold += api.quickReward(); S.quickRight = (S.quickRight || 0) + 1; if (S.quickRight % 2 === 0) { power = POWERS[S.powerTurn++ % POWERS.length].id; S.power[power]++; } ev('quick-right', { power }); }
     else { S.quickQueue.splice(Math.min(3, S.quickQueue.length), 0, id); S.misses.push({ kind: 'quiz', id, q: q.q, right: q.opts[q.a], why: q.why }); }
     return { right, why: q.why, answer: q.opts[q.a], gold: right ? api.quickReward() : 0, power };
   };
@@ -555,7 +563,8 @@ export function createGame(opts = {}) {
   const inRange = (t, p, rg) => (p.x - t.x) ** 2 + (p.z - t.z) ** 2 <= rg * rg;
 
   // weapon-tower damage: wears a visitor down, but never finishes it
-  const gHit = (r, d) => { r.hp = Math.max(r.hp - d, Math.min(r.hp, r.max * T.gadgetFloor)); };
+  // weapons can't finish a visitor (only your app serves them), but they can finish a raider: raiders attack, they aren't served
+  const gHit = (r, d) => { r.hp = r.type === 'raider' ? r.hp - d : Math.max(r.hp - d, Math.min(r.hp, r.max * T.gadgetFloor)); };
 
   function step(dt) {
     S.events.length = 0;
@@ -589,7 +598,7 @@ export function createGame(opts = {}) {
     if (S.fx.boost > 0) for (const t of S.towers) { if (t.state === 'building' && versionExists(t.ver)) t.t += dt * 6; if (t.state === 'warming') t.t += dt * 6; }
     while (S.spawnList.length && S.spawnList[0].at <= S.t) {
       const s = S.spawnList.shift(); const k = KINDS[s.type];
-      let hp = k.hp * hpScale * (wave().hp || 1) * (s.type === 'boss' ? 1 + 0.12 * ch.n : 1);
+      let hp = k.hp * hpScale * (s.type === 'raider' ? Math.min(1.5, wave().hp || 1) : (wave().hp || 1)) * (s.type === 'boss' ? 1 + 0.12 * ch.n : 1);
       const mem = s.type === 'boss' && ch.id === 'volcano' ? 512 : k.mem;
       S.reqs.push({ id: S.nextId++, type: s.type, path: s.path, d: 0, hp, max: hp, speed: k.speed * (ch.walk || 1), mem, wob: rand() * 6 });
       ev('spawn', { type: s.type });
@@ -620,13 +629,23 @@ export function createGame(opts = {}) {
       if (cut > 0) { sp *= 1 - cut; r.slowed = true; }
       if (r.burnT > 0) { r.burnT -= dt; gHit(r, r.burnDps * dt); }
       if (S.fx.freeze > 0) sp = 0;
-      r.d += sp * dt;
-      // a raider throws its bomb at the first of your app's towers it gets close to
+      // a raider stops near one of your app's towers and lights its fuse; shoot it down before the fuse burns out
       if (r.type === 'raider' && !r.thrown) {
         const p = posOf(r);
-        const tg = S.towers.find((t) => (t.kind === 'copy' || t.kind === 'vault') && (t.state === 'up' || t.state === 'warming') && inRange(t, p, 7.5));
-        if (tg) { r.thrown = true; tg.state = 'broken'; tg.t = 0; ev('bomb', { from: r.id, to: tg.id }); ev('break', { id: tg.id }); }
+        if (r.aim == null) {
+          const tg = S.towers.find((t) => (t.kind === 'copy' || t.kind === 'vault') && (t.state === 'up' || t.state === 'warming') && inRange(t, p, T.raidRange));
+          if (tg) { r.aim = wave().quickFuse ? 0.4 : T.raidFuse; r.target = tg.id; ev('fuse', { id: r.id, to: tg.id }); }
+        }
+        if (r.aim != null) {
+          sp = 0; r.aim -= dt;
+          if (r.aim <= 0) {
+            r.thrown = true;
+            const tg = S.towers.find((t) => t.id === r.target && (t.state === 'up' || t.state === 'warming'));
+            if (tg) { tg.state = 'broken'; tg.t = 0; ev('bomb', { from: r.id, to: tg.id }); ev('break', { id: tg.id }); }
+          }
+        }
       }
+      r.d += sp * dt;
     }
     for (const t of S.towers) {
       if (t.kind === 'copy' || t.kind === 'vault') {
@@ -640,7 +659,9 @@ export function createGame(opts = {}) {
         if (t.state !== 'up') continue;
         t.cd -= dt; if (t.cd > 0) continue;
         let best = null; const rg = rangeOf(t);
-        for (const r of S.reqs) { if (r.hp <= 0 || r.done) continue; if (inRange(t, posOf(r), rg) && (!best || r.d > best.d)) best = r; }
+        // a raider with its fuse lit comes first, then whoever is furthest along the road
+        const urgent = (r) => (r.type === 'raider' && r.aim != null && !r.thrown ? 1 : 0);
+        for (const r of S.reqs) { if (r.hp <= 0 || r.done) continue; if (inRange(t, posOf(r), rg) && (!best || urgent(r) > urgent(best) || (urgent(r) === urgent(best) && r.d > best.d))) best = r; }
         if (!best) continue;
         if (t.kind === 'copy' && memOn() && best.mem > t.mem) {
           // the heavy order needs more memory than the plan allows: out of memory

@@ -118,10 +118,10 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
 // Quick questions come from their own pool, so they don't repeat the between-wave questions; the pool never runs dry.
 {
   for (const ch of CHAPTERS) {
-    check((ch.quick || []).length >= 3 && ch.quick.every((id) => QUIZ[id] && !ch.quiz.includes(id)), `${ch.id}: at least 3 quick questions of its own, apart from the between-wave ones`);
+    check((ch.quick || []).length >= 5 && ch.quick.every((id) => QUIZ[id] && !ch.quiz.includes(id)), `${ch.id}: at least 9 questions in its bank (${ch.quick.length + ch.quiz.length})`);
     const G = createGame({ chapter: ch.id }); G.S.gold = 9999; { const s = G.suggest(); G.placeAt(s.x, s.z, "copy"); G.advance(4); } G.start();
-    const first = G.S.quickQueue.slice(0, ch.quick.length);
-    check(first.every((id) => ch.quick.includes(id)), `${ch.id}: a wave asks this chapter's quick questions first`);
+    const bank = [...ch.quick, ...ch.quiz];
+    check(G.S.quickQueue.slice(0, bank.length).every((id) => bank.includes(id)), `${ch.id}: a wave asks this chapter's questions first`);
     check(createGame({ chapter: ch.id }).S.gold >= 200, `${ch.id}: starts with at least 200 gold`);
     const seen = [];
     for (let i = 0; i < 30; i++) { const q = G.quickQuestion(); if (!q) break; seen.push(q.id); G.answerQuick(q.id, q.a); }
@@ -129,7 +129,28 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
     const repeatsClose = seen.some((id, i) => seen.slice(Math.max(0, i - 4), i).includes(id));
     check(!repeatsClose, `${ch.id}: a question answered right doesn't come back within the next 4`);
   }
-  const ids = Object.keys(QUIZ); check(ids.length >= 70, `the game has ${ids.length} questions`);
+  // a question answered right isn't asked again in the chapter, between waves or during them
+  {
+    const G = createGame({ chapter: 'snow' }); G.S.gold = 9999; G.start();
+    const q = G.quickQuestion(); G.answerQuick(q.id, q.a);
+    G.S.phase = 'build'; G.S.quizDone = false;
+    const seenBig = [];
+    for (let i = 0; i < 8; i++) { G.S.quizDone = false; const b = G.question(); if (!b) break; seenBig.push(b.id); G.answer(b.id, b.a); }
+    check(!seenBig.includes(q.id) && new Set(seenBig).size === seenBig.length, `between-wave questions skip ones already answered right (${seenBig.length} asked)`);
+  }
+  // raiders light a fuse first: shoot one down in time and no tower breaks
+  {
+    const G = createGame({ chapter: 'canyon' }); const S = G.S; S.gold = 9999;
+    G.setDraft('want', 4); G.apply(); G.advance(12); G.start();
+    S.spawnList = [{ at: 0, type: 'raider', path: 0 }];
+    let fused = null;
+    for (let i = 0; i < 2000 && !fused; i++) { G.step(T.dt); fused = S.reqs.find((r) => r.type === 'raider' && r.aim != null); }
+    check(!!fused, 'a raider stops and lights its fuse near a tower');
+    fused.hp = 0;
+    let broke = false; for (let i = 0; i < 100; i++) { G.step(T.dt); if (S.events.some((e) => e.type === 'break')) broke = true; }
+    check(!broke, 'a raider shot down before its fuse runs out breaks nothing');
+  }
+  const ids = Object.keys(QUIZ); check(ids.length >= 90, `the game has ${ids.length} questions`);
   check(Object.values(QUIZ).every((q) => q.opts.length === 3 && q.a >= 0 && q.a < 3 && q.why), 'every question has 3 options, an answer and a why');
 }
 console.log(`\nwave play time, all chapters: ${(total / 60).toFixed(1)} min`);

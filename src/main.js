@@ -103,7 +103,7 @@ function handleEvents(events) {
     if (e.type === 'won') { SFX('win'); setTimeout(() => waveWon(), 500); }
     if (e.type === 'lost') { SFX('lose'); setTimeout(() => waveLost(), 300); }
     if (e.type === 'break') toast('💥 A raider\'s bomb broke a tower!');
-    if (e.type === 'bomb' && !G.S._bombToast) { G.S._bombToast = 1; toast('Watch out: raiders throw bombs at towers near the road.'); }
+    if (e.type === 'fuse') { SFX('no'); if (!G.S._fuseToast) { G.S._fuseToast = 1; toast('💣 A raider is lighting its fuse! Shoot it down in 2 seconds or it breaks a tower. Weapons can stop raiders.'); } }
     if (e.type === 'zap') SFX('zap');
     if (e.type === 'pulse') SFX('click');
     if (e.type === 'upgrade-tower') SFX('power');
@@ -557,7 +557,7 @@ function useTarget(tg) {
     if (r.ok) { SFX('build'); if (r.mark) toast('Spot marked: the robot builds here next time it needs one.'); }
     else if (r.reason === 'blocked') { SFX('no'); const d = G.roadDist(tg.x, tg.z); toast(d < 1.7 ? "That's the road: visitors walk there. Build next to it." : d > 9 ? 'Too far from the road for a tower to reach. Build closer.' : 'Too close to another tower (or the gate or shop).'); }
     else if (r.reason === 'gold') { SFX('no'); }
-    else if (r.reason === 'room') { SFX('no'); toast(G.canMachine() ? 'Your machines are full (4 towers each). Buy a machine for more room.' : 'Your machine is full: it has room for 4 towers.'); }
+    else if (r.reason === 'room') { SFX('no'); toast(G.canMachine() ? 'Your machines are full: each has room for 4 app towers (pods need room on a node). Buy a machine, or build weapons: they need no room.' : 'Your machines are full: each has room for 4 app towers (pods need room on a node). Weapons need no room, so build those.'); }
     else if (r.reason === 'locked' && kind !== 'copy') toast('Not unlocked yet: earn more gold.');
     else if (r.reason === 'locked') toast(G.S.plan.on ? 'The robot builds towers now. Change the plan instead.' : 'Pick something to build first.');
     else if (r.reason === 'marks') toast('You have 6 marked spots waiting already.');

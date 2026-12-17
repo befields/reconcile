@@ -920,6 +920,7 @@ export function createScene(canvas) {
       u.slowRing.visible = !!r.slowed; u.ice.visible = frozen;
       u.slowRing.material = r.gooed ? gooRingMat : slowRingMat;
       u.flame.visible = r.burnT > 0; if (u.flame.visible && motion) u.flame.scale.set(1, 0.8 + Math.sin(time * 20 + r.id) * 0.25, 1);
+      if (!r.thrown && r.aim != null && u.inner.userData.bomb) { const k = 1.6 + Math.sin(time * 18) * 0.6; u.inner.userData.bomb[1].scale.setScalar(motion ? k * 1.5 : 2.2); }
       if (r.thrown && u.inner.userData.bomb) { u.inner.userData.bomb.forEach((o) => { o.visible = false; }); }
       u.hb.visible = r.hp < r.max;
       u.fg.scale.x = Math.max(0.001, r.hp / r.max); u.fg.position.x = -0.43 * (1 - r.hp / r.max);
@@ -969,6 +970,7 @@ export function createScene(canvas) {
       }
       if (e.type === 'blast') { const t = S.towers.find((x) => x.id === e.from); const v = towers.get(e.from); if (t) blast(t.x, t.z, e.x, e.z, e.r); if (v && v.model.userData.arm) v.model.userData.arm.rotation.z = v.model.userData.bell ? 0.6 : 0.9; }
       if (e.type === 'zap') { const t = S.towers.find((x) => x.id === e.from); if (t) { let a = new THREE.Vector3(t.x, 3, t.z); for (const id of e.ids) { const vv = visitors.get(id); if (!vv) continue; const b = vv.position.clone().setY(0.9); zigzag(a, b, 0x8af0ff); a = b; } } }
+      if (e.type === 'fuse') { const t = S.towers.find((x) => x.id === e.to); const rv = visitors.get(e.id); if (t) ringPulse(t.x, t.z, 3, 0xff3030); if (rv && t) line(rv.position.clone().setY(1.4), new THREE.Vector3(t.x, 1.5, t.z), 0xff4040, 2, 0.05); }
       if (e.type === 'pulse') { const t = S.towers.find((x) => x.id === e.from); if (t) { ringPulse(t.x, t.z, e.r, 0x9ae6ff); burst(t.x, 2.5, t.z, 0xcff4ff, 12, 4); } }
       if (e.type === 'bomb') { const rv = visitors.get(e.from); const t = S.towers.find((x) => x.id === e.to); if (rv && t) projectile('raid', rv.position.clone().setY(1.4), () => new THREE.Vector3(t.x, 1.5, t.z), undefined, (p) => { ringPulse(p.x, p.z, 1.6, 0xff6040); burst(p.x, 1.5, p.z, 0xff6040, 16, 5); }); }
       if (e.type === 'cron') { const v = towers.get(e.id); if (v) v.model.userData.arm.rotation.z = 0.7; }

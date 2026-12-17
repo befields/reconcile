@@ -50,6 +50,6 @@ All checked on 2026-12-16 for v0.3 (the 10-chapter tower defense). The Kubernete
 - **Machines come back** a few seconds after they go down, empty. The game doesn't model how a real node is repaired or replaced.
 - **Upgrades, stars, gold and power-ups are game rewards**, not Kubernetes features.
 - **Weapons are game-only.** Bolt, Goo, Cannon, Fire, Frost, Mortar, Lightning, Laser, Sniper and Bomber drone towers stand for nothing in Kubernetes. They take no machine room, and their damage can't take a visitor below a sliver of health: only app towers, Vaults, catapults and bells serve visitors. That keeps each wave decided by the Kubernetes idea it teaches.
-- **Raiders stand in for failures.** A real pod can fail for many reasons; in the game a tower only breaks when a raider's bomb hits it, so players can see the cause. The lesson is the same: the controller replaces the failed pod.
+- **Raiders stand in for failures.** A real pod can fail for many reasons; in the game a tower only breaks when a raider's bomb hits it, so players can see the cause. Shooting raiders down before they throw is a game mechanic. The lesson is the same: the controller replaces the failed pod.
 - **Mini-bosses, visitor speeds, rewards, unlock thresholds and quick questions** are game mechanics.
 - The shop, the visitors, the robot and the teammates are made up.

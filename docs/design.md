@@ -1,4 +1,4 @@
-# Reconcile: design (v0.6, 2026-12-17)
+# Reconcile: design (v0.7, 2026-12-17)
 
 **Genre:** 3D tower defense, real time, in a glossy toy-diorama style (original art, three.js). **Who it's for:** someone new to tech and new to Kubernetes and OpenShift. **Round:** one chapter, about 5 minutes: 3–5 waves, the last one a boss, then a short knowledge check.
 
@@ -24,15 +24,15 @@
 - Once the plan is on, the robot builds the copies: on the machine with the most free room, at a spot you tapped to mark, or the best free spot it finds near the road.
 - The build panel has two parts. **Your app:** App tower (pod), Catapult (Job, unlocks at 80 gold earned), Bell tower (CronJob, 260), and Beacon (DaemonSet) and Vault (StatefulSet) where the chapter teaches them. **Weapons:** 10 game-only towers that unlock by total gold earned (saved across chapters): Bolt 0, Goo 40, Cannon 120, Fire 200, Frost 300, Mortar 420, Lightning 560, Laser 720, Sniper 900, Bomber drone 1100.
 - Weapons take no machine room, upgrade to level 3 (cost 80% of the price × level) and sell for 60% of what was spent. Their damage has a floor: they can't finish a visitor, only app towers, Vaults, catapults and bells serve. So weapons help but cannot replace the wave's lesson. The rules tests check the damage floor, and that skipping each lesson loses its wave.
-- Towers break only when attacked: each scripted break is a raider who throws a bomb at the first tower within 7.5 of the road. Every non-boss wave ends with a slow mini-boss (a brute).
+- Towers break only when attacked: each scripted break is a raider. A raider stops within 6 of one of your app towers and lights its fuse for 2 s (a red line and ring show its target); shoot it down in time and nothing breaks. App towers aim at a raider with a lit fuse first, weapons can finish raiders (but not other visitors), and raiders never get tougher than 1.5× base. Two waves where a break is the lesson (Autumn Wood "Cold towers", Sky Isles "Vaults keep their gold") use a short 0.4 s fuse. Every non-boss wave ends with a slow mini-boss (a brute).
 - Speed: only runners are fast. Walkers, chunky visitors, raiders, brutes and bosses are slow. Ember Peak's road is the longest, so its visitors walk 15% faster to keep the chapter under 5 minutes.
-- Every chapter starts with at least 200 gold.
+- Every chapter starts with at least 200 gold. Chapter 1 starts with two machines (room for 8 app towers); when the machines are full, the message says why (pods need room on a node) and points to weapons, which need no room.
 
 ## Rewards (game mechanics, not Kubernetes features)
 
 - **Gold** from serving visitors pays for towers, machines, catapults and bells.
 - **Big question:** one per build phase (from wave 2). A right answer gives a **star**, 80 + 15 × chapter gold and a **power-up**. A wrong one shows its why card and comes back later in the chapter.
-- **Quick questions** pop up as a ❓ bubble during a wave (first after ~14 s, then about every 15 s; the bubble waits 10 s). Opening one pauses play. Quick questions have their own pool (3–4 per chapter, then earlier chapters' questions for review), apart from the between-wave questions, and a right answer doesn't come back soon. Right: 30 + 5 × chapter gold, and a power-up every second right answer. Wrong: a why card (5 s), and the question comes back within the next few.
+- **Quick questions** pop up as a ❓ bubble during a wave (first after ~14 s, then about every 15 s; the bubble waits 10 s). Opening one pauses play. Each chapter has a bank of 9–10 questions (90 in the game). Both the big and the quick questions draw from it, and a question answered right isn't asked again in that chapter; a missed one comes back. When the bank runs out, quick questions review earlier chapters. The knowledge check goes over the chapter's 4 key questions. Right: 30 + 5 × chapter gold, and a power-up every second right answer. Wrong: a why card (5 s), and the question comes back within the next few.
 - **Music:** each chapter has its own track (tempo 132–154 BPM, its own key, chord loop, lead sound and drum groove). Building time plays the groove; a wave adds the lead melody and full drums; a boss wave adds a high lead and tom fills.
 - **Upgrades** cost stars and last all game: sharper crystals (damage), longer range, faster serving, bigger blasts, stronger slow, lucky coins.
 - **Power-ups** are one-shot help during a wave: Time freeze (4 s), Robot boost (8 s), Golden hour (10 s of double gold).
@@ -77,4 +77,4 @@ Sources read: tower defense design guides and wikis (abratabia.com, dev.to, prom
 ## History
 
 - v0.1 (mimic board) and v0.2 (2D levels for beginners) were rejected in review: hard to follow and not fun. v0.3 rebuilt the game as a real 3D tower defense with 10 chapters, placement, upgrades and a knowledge check per chapter.
-- v0.4: free placement, sound, zoom, a menu you can leave. v0.6: 200 starting gold, bigger question rewards, only runners fast, 32 more questions. v0.5: 10 weapon towers unlocked by gold, quick questions during waves, raiders instead of random breaks, mini-bosses, slower visitors, bright projectiles, and energetic music that changes per chapter.
+- v0.4: free placement, sound, zoom, a menu you can leave. v0.7: raiders light a 2 s fuse and can be shot down, Chapter 1 has room for 8, 90 questions with no repeats in a chapter. v0.6: 200 starting gold, bigger question rewards, only runners fast, 32 more questions. v0.5: 10 weapon towers unlocked by gold, quick questions during waves, raiders instead of random breaks, mini-bosses, slower visitors, bright projectiles, and energetic music that changes per chapter.
