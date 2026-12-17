@@ -1,10 +1,14 @@
-# Reconcile: design (v0.8, 2026-12-17)
+# Reconcile: Tower Defense, design (v0.9, 2026-12-17)
 
 **Genre:** 3D tower defense, real time, in a glossy toy-diorama style (original art, three.js). **Who it's for:** someone new to tech and new to Kubernetes and OpenShift. **Round:** one chapter, about 5 minutes: 3–5 waves, the last one a boss, then a short knowledge check.
 
 **Its one job (for the arcade table):** after playing you can say why you change the desired state instead of fixing pods by hand, and which kind of Kubernetes object or setting handles which kind of trouble.
 
 **Not in this game:** choosing which node a pod lands on (requests, taints, affinity). That is the Scheduler game's job.
+
+## Title screen (v0.9)
+
+The name is "Red Hat Reconcile: Tower Defense" in the Red Hat edition and "Reconcile: Tower Defense" in the open edition. Behind the title, Ember Peak plays a wave on its own (towers, weapons and the robot, nothing saved, no cards or questions) while the camera drifts slowly; with motion paused or reduced motion it holds still. The arched logo, a "TOWER DEFENSE" ribbon that follows the same curve, one line on what you'll learn, and a menu sit on the left, all centred on the arch. Play (Enter, tap, or gamepad A/Start) starts the first chapter you haven't passed, Chapters opens the chapter list (what you'll learn, how to play, Easy mode), and Field Guide opens the book. Arrow keys or the d-pad move between the buttons; L, M and S work as everywhere else. On tall screens the column is centred and the text and buttons get bigger, so they stay at least 44 px to tap.
 
 ## How a chapter teaches
 

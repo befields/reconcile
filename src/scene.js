@@ -1015,7 +1015,21 @@ export function createScene(canvas) {
     stepWeather(dt, time);
   }
 
-  function render() { tiltH.enabled = tiltV.enabled = tiltOn; composer.render(); }
+  // title screen camera: the island sits right of centre (the logo and menu are on the left) and the camera drifts slowly around it
+  let titleCam = false;
+  function setTitle(on) { titleCam = on; if (!on) { camera.clearViewOffset(); resize(); } }
+  function aimTitle() {
+    const t = motion ? performance.now() / 1000 : 0;
+    const a = Math.sin(t * 0.07) * 0.32;
+    const wide = W / H > 1.2;
+    const r = wide ? 46 : 64, h = wide ? 30 : 46;
+    camera.position.set(Math.sin(a) * r, h, Math.cos(a) * r + 2);
+    camera.lookAt(0, 0, 2);
+    camera.fov = wide ? 34 : 52;
+    if (wide) camera.setViewOffset(W, H, -W * 0.17, 0, W, H); else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+  function render() { if (titleCam) aimTitle(); tiltH.enabled = tiltV.enabled = tiltOn; composer.render(); }
 
   // ---------- picking ----------
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
@@ -1058,7 +1072,7 @@ export function createScene(canvas) {
   return {
     renderer, scene, camera, sync, render, resize, pick, showCursor, toScreen, setNight, loadChapter, zoomBy, panBy,
     setMotion: (m) => { motion = m; }, setTilt: (t) => { tiltOn = t; }, setPlacing: (p) => { placing = p; },
-    theme: () => theme, rotated: () => rotated,
+    theme: () => theme, rotated: () => rotated, setTitle,
   };
 }
 

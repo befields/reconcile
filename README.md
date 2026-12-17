@@ -1,6 +1,8 @@
-# Reconcile
+# Reconcile: Tower Defense
 
 A 3D tower defense game about desired state, the big idea behind Kubernetes and OpenShift, for people who have never used either. Visitors walk a winding road to your shop, and towers (copies of your app) serve them before they get there. At first you build towers yourself. Then a flying robot (a controller) takes over: you write down what you want in a plan, press Apply, and the robot builds and rebuilds towers to match. Ten chapters, each on its own map, add one idea at a time in plain words. The real Kubernetes words appear as you earn them.
+
+The title screen shows Ember Peak playing itself behind the logo. Press Enter (or tap Play, or press Start on a gamepad) to start your next unfinished chapter. Chapters lists all ten, and Field Guide opens every idea you have learned so far.
 
 One offline HTML file with original toy-style 3D art (three.js, bundled in) and music and sound made in the browser. No network calls, no tracking. Each chapter takes about 5 minutes.
 
