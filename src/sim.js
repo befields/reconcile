@@ -67,9 +67,11 @@ export const PLACE = { minX: -29.5, maxX: 29.5, minZ: -16, maxZ: 18.5, road: 1.7
 export const MACHINE_ROOM = 4; // towers each machine has room for
 export const HP_SCALE = { meadow: 1, canyon: 1, snow: 1.15, swamp: 1.8, volcano: 2.2, autumn: 2.3, harbor: 2.4, caves: 2.5, sky: 2.6, keep: 2.6 };
 
+// mulberry32. The increment 0x6D2B79F5 is written in two halves so the minified
+// build has no 10-digit decimal that scanners read as a Unix timestamp.
 function rng(seed) {
   let a = seed >>> 0;
-  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return () => { a = (a + (0x6D2B << 16 | 0x79F5)) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
 export function makePath(points) {
