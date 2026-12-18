@@ -176,6 +176,14 @@ body.titling #stage>*:not(#board){display:none!important}
 #title.narrow .menu #tPlay{font-size:46px}
 #title.narrow .menu button small{font-size:28px}
 #title.narrow .foot{top:1120px;font-size:28px;left:20px;width:780px}
+/* ---------- attract mode: the game plays itself after 20 s on the title (see main.js) ---------- */
+#demoLabel{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:6;padding:8px 18px;font-size:20px;font-weight:900;letter-spacing:.12em;color:var(--gold);text-shadow:0 2px 0 var(--line);white-space:nowrap;pointer-events:none}
+#demoLabel[hidden]{display:none}
+[data-motion=on] #demoLabel{animation:dblink 1.2s ease-in-out infinite alternate}
+@keyframes dblink{to{color:#fff3c4}}
+body.demo #tools,body.demo #quickQ{display:none!important}
+@media (max-width:900px){#demoLabel{top:auto;bottom:10px;font-size:16px}}
+@media (prefers-reduced-motion:reduce){#demoLabel{animation:none!important}}
 </style>
 </head>
 <body>
@@ -241,6 +249,7 @@ body.titling #stage>*:not(#board){display:none!important}
     <p class="foot">Keyboard · touch · gamepad &nbsp;·&nbsp; L light/dark &nbsp;·&nbsp; M pause motion &nbsp;·&nbsp; S sound</p>
   </div>
 </section>
+<div id="demoLabel" class="panel" role="status" hidden>DEMO · press any key</div>
 <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="cardTitle"><div id="card" class="parch"></div></div>
 <div id="nogl"><div><h1>Reconcile needs 3D graphics (WebGL)</h1><p>Your browser has WebGL turned off or doesn't support it. Try another browser, or turn on hardware acceleration in your browser settings.</p></div></div>
 <script>

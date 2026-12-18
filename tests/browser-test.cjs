@@ -223,6 +223,142 @@ const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if
     await page.close();
   }
 
+  // attract mode: idle on the title and the game plays itself; ?demo=1 starts and loops it; any input ends it and does
+  // nothing else; it never saves; reduced motion keeps it from starting by itself
+  {
+    // its own page: storage seeded before the game loads (the usual open() clears it), and every write counted
+    const openDemo = async (file, { reduced = false, vp = { width: 1440, height: 900 } } = {}) => {
+      const page = await browser.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      await page.setViewport(vp);
+      if (reduced) await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+      await page.evaluateOnNewDocument(() => {
+        if (!sessionStorage.getItem('seeded')) {
+          localStorage.clear();
+          localStorage.setItem('reconcile-v3', JSON.stringify({ theme: 'light', motion: true, sound: true, easy: false, stars: 2, earned: 55, guide: ['pod'], ups: {}, mastered: [], best: {}, power: null }));
+          localStorage.setItem('example-other-key', 'left alone');
+          sessionStorage.setItem('seeded', '1');
+        }
+        window.__writes = 0;
+        for (const f of ['setItem', 'removeItem', 'clear']) { const o = Storage.prototype[f]; Storage.prototype[f] = function (...a) { window.__writes++; return o.apply(this, a); }; }
+      });
+      await page.goto('file://' + path.join(ROOT, file.split('?')[0]) + (file.includes('?') ? '?' + file.split('?')[1] : ''));
+      return { page, errors };
+    };
+    const snap = (page) => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])) + '|' + JSON.stringify(Object.keys(sessionStorage).sort().map((k) => [k, sessionStorage.getItem(k)])) + '|' + document.cookie);
+
+    // run the demo's own clock from the test (RC.hold + RC.tick: the same frame code, 20 frames a second, drawn once at
+    // the end), so a busy machine drawing few real frames can't make it time out
+    const run = (page, sec, until) => page.evaluate((sec, until) => { const f = { wave: () => RC.G.S.phase === 'wave' && RC.G.S.t > 3, asked: () => RC.G.S.asked.length > 0, end: () => RC.demoStep() === 'end', over: () => !RC.demo() }[until] || (() => false); for (let i = 0; i < sec * 20 && !f(); i += 10) RC.tick(0.05, 10, false); RC.tick(0.05); return f(); }, sec, until);
+
+    for (const file of ['reconcile.html', 'reconcile-open.html']) {
+      const { page, errors } = await openDemo(`${file}?demo=1`);
+      await page.waitForFunction(() => window.RC && RC.demo(), { timeout: 30000 }).catch(() => {});
+      const s0 = await snap(page);
+      const st = await page.evaluate(() => ({ demo: RC.demo(), title: RC.title(), ch: RC.G.ch.id, wi: RC.G.S.wi, hud: getComputedStyle(document.getElementById('hud')).display, label: getComputedStyle(document.getElementById('demoLabel')).display, text: document.getElementById('demoLabel').innerText }));
+      check(st.demo && !st.title && st.ch === 'meadow' && st.wi === 3 && st.hud !== 'none', `${file}?demo=1: the demo starts straight away on Chapter 1, wave 4, with the game screen (${JSON.stringify(st)})`);
+      check(st.label !== 'none' && /DEMO/.test(st.text) && /press any key/.test(st.text), `${file}?demo=1: the DEMO · press any key label shows (${st.label}, ${st.text})`);
+      // on its own real frames, the player starts working the plan (+ on Towers I want) within seconds
+      const live = await page.waitForFunction(() => RC.G.S.draft.want > 0, { timeout: 45000, polling: 100 }).then(() => true, () => false);
+      check(live, `${file}: on its own clock the demo player starts changing the plan (Towers I want ${await page.evaluate(() => RC.G.S.draft.want)})`);
+      await page.evaluate(() => RC.hold(true));
+      // the scripted player really plays: it raises the plan to 4 and applies it, the robot builds, the wave runs
+      await run(page, 30, 'wave');
+      const p1 = await page.evaluate(() => ({ phase: RC.G.S.phase, want: RC.G.S.plan.want, up: RC.G.copies().filter((t) => t.state === 'up').length, t: RC.G.S.t, served: RC.G.S.earned }));
+      await run(page, 3);
+      const p2 = await page.evaluate(() => ({ t: RC.G.S.t, served: RC.G.S.earned, demo: RC.demo() }));
+      check(p1.phase === 'wave' && p1.want === 4 && p1.up >= 4 && p2.t > p1.t && p2.served >= p1.served && p2.demo, `${file}: the demo player sets the plan to 4, the robot builds 4 towers, and the wave plays on (${JSON.stringify(p1)} → ${JSON.stringify(p2)})`);
+      if (file === 'reconcile.html') {
+        await page.screenshot({ path: path.join(out, 'demo-wave.png') });
+        // a right answer to a quick question, as a good player would
+        await run(page, 30, 'asked');
+        const qa = await page.evaluate(() => RC.G.S.asked.map((a) => a.right));
+        check(qa.length > 0 && qa.every(Boolean), `the demo player answers its quick question right (${JSON.stringify(qa)})`);
+      }
+      check(await snap(page) === s0 && await page.evaluate(() => window.__writes === 0), `${file}: nothing is written to storage while the demo plays (writes: ${await page.evaluate(() => window.__writes)})`);
+      // Enter would press Play on the title: here it only ends the demo
+      await page.keyboard.press('Enter'); await wait(300);
+      const ex = await page.evaluate(() => ({ demo: RC.demo(), title: RC.title(), modal: RC.modal(), ch: RC.G.ch.id, label: getComputedStyle(document.getElementById('demoLabel')).display, focus: document.activeElement.id }));
+      check(!ex.demo && ex.title && ex.modal === null && ex.ch === 'volcano' && ex.label === 'none' && ex.focus === 'tPlay', `${file}: a key press ends the demo and goes back to the title without starting a game (${JSON.stringify(ex)})`);
+      check(await snap(page) === s0 && await page.evaluate(() => window.__writes === 0), `${file}: storage is byte-for-byte the same after the demo`);
+      // after input, ?demo=1 stops looping: 3 s of title later it still shows the title
+      await page.evaluate(() => RC.tick(0.05, 60));
+      check(await page.evaluate(() => !RC.demo() && RC.title()), `${file}: after a key press the loop stops and the title stays`);
+      // a click where Play will appear ends the demo and doesn't press Play
+      await page.evaluate(() => { RC.startDemo(); RC.tick(0.05, 20); });
+      check(await page.evaluate(() => RC.demo()), `${file}: the demo can start again from the title`);
+      // where Play sits on the title at 1440 × 900 (the title is hidden while the demo runs)
+      await page.mouse.click(420, 650); await wait(300);
+      const ck = await page.evaluate(() => ({ demo: RC.demo(), title: RC.title(), modal: RC.modal(), ch: RC.G.ch.id }));
+      check(!ck.demo && ck.title && ck.modal === null && ck.ch === 'volcano', `${file}: a click ends the demo and is not passed on to the title (${JSON.stringify(ck)})`);
+      check(await snap(page) === s0 && await page.evaluate(() => window.__writes === 0), `${file}: storage is still unchanged after a second demo`);
+      check(errors.length === 0, `${file} demo: no errors (${errors.slice(0, 2).join(' | ')})`);
+      await page.close();
+    }
+
+    // the loop: the demo goes back to the title, then starts again after about 2 s
+    {
+      const { page, errors } = await openDemo('reconcile.html?demo=1');
+      await page.waitForFunction(() => window.RC && RC.demo(), { timeout: 30000 }).catch(() => {});
+      await page.evaluate(() => { RC.hold(true); RC.stopDemo(); RC.tick(0.05, 30); });
+      const back = await page.evaluate(() => ({ demo: RC.demo(), title: RC.title() }));
+      await page.evaluate(() => RC.tick(0.05, 15));
+      check(!back.demo && back.title && await page.evaluate(() => RC.demo()), `?demo=1 loops: back to the title, then the demo again after 2 s (${JSON.stringify(back)})`);
+      check(errors.length === 0, `demo loop: no errors (${errors.slice(0, 2).join(' | ')})`);
+      await page.close();
+    }
+    // ?label=0 hides the label
+    {
+      const { page } = await openDemo('reconcile.html?demo=1&label=0');
+      await page.waitForFunction(() => window.RC && RC.demo(), { timeout: 30000 }).catch(() => {});
+      const l = await page.evaluate(() => ({ demo: RC.demo(), label: getComputedStyle(document.getElementById('demoLabel')).display }));
+      check(l.demo && l.label === 'none', `?demo=1&label=0: the demo runs with no label (${JSON.stringify(l)})`);
+      await page.close();
+    }
+    // idle on the title (shortened with the test-only ?idle=3, counted in title frames): the demo starts by itself; a tap ends it, on a phone too
+    {
+      const { page, errors } = await openDemo('reconcile.html?idle=3', { vp: { width: 390, height: 844, isMobile: true, hasTouch: true } });
+      await page.waitForFunction(() => window.RC && RC.title(), { timeout: 30000 }).catch(() => {});
+      const early = await page.evaluate(() => { RC.hold(true); RC.tick(0.05, 30); return RC.demo(); });
+      await page.evaluate(() => RC.tick(0.05, 40));
+      check(!early && await page.evaluate(() => RC.demo()), 'idle on the title: the demo starts by itself (not before the idle time)');
+      await page.screenshot({ path: path.join(out, 'demo-390.png') });
+      await page.touchscreen.tap(195, 500); await wait(300);
+      check(await page.evaluate(() => !RC.demo() && RC.title() && RC.modal() === null), 'a tap ends the demo and goes back to the title');
+      check(errors.length === 0, `idle demo: no errors (${errors.slice(0, 2).join(' | ')})`);
+      await page.close();
+    }
+    // reduced motion: the demo does not start by itself, but ?demo=1 still works
+    {
+      const { page } = await openDemo('reconcile.html?idle=2', { reduced: true });
+      await page.waitForFunction(() => window.RC && RC.title(), { timeout: 30000 }).catch(() => {});
+      await page.evaluate(() => { RC.hold(true); RC.tick(0.05, 100); });
+      check(await page.evaluate(() => !RC.demo() && RC.title()), 'with reduced motion the demo does not start by itself (5 s of title with ?idle=2)');
+      await page.close();
+      const r2 = await openDemo('reconcile.html?demo=1', { reduced: true });
+      await r2.page.waitForFunction(() => window.RC && RC.demo(), { timeout: 30000 }).catch(() => {});
+      check(await r2.page.evaluate(() => RC.demo()), 'with reduced motion ?demo=1 still starts the demo');
+      await r2.page.close();
+    }
+    // a whole demo run: it plays the wave to the end, shows the cleared card, goes back to the title, and saves nothing
+    {
+      const { page, errors } = await openDemo('reconcile.html?demo=1&label=0');
+      await page.waitForFunction(() => window.RC && RC.demo(), { timeout: 30000 }).catch(() => {});
+      await page.evaluate(() => RC.hold(true));
+      const s0 = await snap(page);
+      await run(page, 60, 'end');
+      const w = await page.evaluate(() => ({ step: RC.demoStep(), phase: RC.G.S.phase, hearts: RC.G.S.hearts, modal: RC.modal(), card: document.getElementById('card').innerText.slice(0, 40) }));
+      check(w.step === 'end' && w.phase === 'won' && w.hearts >= 8 && w.modal === 'won', `a whole demo wins its wave like a good player (${JSON.stringify(w)})`);
+      await run(page, 6, 'over');
+      check(await page.evaluate(() => !RC.demo() && RC.title()), 'after the wave the demo goes back to the title by itself');
+      check(await snap(page) === s0 && await page.evaluate(() => window.__writes === 0), 'a whole demo run leaves storage byte-for-byte the same');
+      check(errors.length === 0, `whole demo: no errors (${errors.slice(0, 2).join(' | ')})`);
+      await page.close();
+    }
+  }
+
   // screenshots of other chapters, desktop and phone, light and dark
   const shots = [['canyon', 1, { width: 1440, height: 900 }, 'light'], ['volcano', 4, { width: 1440, height: 900 }, 'dark'], ['caves', 7, { width: 1280, height: 800 }, 'light'], ['harbor', 6, { width: 390, height: 844, isMobile: true, hasTouch: true }, 'light'], ['keep', 9, { width: 390, height: 844, isMobile: true, hasTouch: true }, 'dark']];
   for (const [id, i, vp, scheme] of shots) {

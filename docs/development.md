@@ -16,7 +16,7 @@ CI runs the build check, the rules tests and every browser test on each pull req
 
 Every fact the game states is listed with its official source in [docs/facts.md](facts.md), along with what the game simplifies. The design and research notes are in [docs/design.md](design.md).
 
-three.js is MIT licensed; its notice is kept in the built files. Booth mode (`reconcile.html?booth`) opens every chapter and saves nothing.
+three.js is MIT licensed; its notice is kept in the built files. Booth mode (`reconcile.html?booth`) opens every chapter and saves nothing. Attract mode (`reconcile.html?demo=1`, `&label=0`; see [playing.md](playing.md)) plays a wave by itself; while it runs, `save()` returns at once (`demoActive`), and the browser tests check storage is byte-for-byte the same after a demo. The tests drive its clock with `RC.hold` and `RC.tick`, the same frame code, so a busy machine can't time them out.
 
 ## Layout
 
