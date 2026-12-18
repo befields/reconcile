@@ -9,7 +9,8 @@ const STORE = 'reconcile-v3';
 // booth mode (add ?booth to the address): every chapter is open, nothing is saved, each visitor starts fresh
 const BOOTH = /[?&#]booth\b/.test(location.search + location.hash);
 const SAVE = Object.assign({ theme: 'light', motion: true, sound: true, easy: false, stars: 0, earned: 0, guide: [], ups: {}, mastered: [], best: {}, power: null }, BOOTH ? {} : (() => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } })());
-const save = () => { if (BOOTH) return; try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch (e) {} };
+// the attract demo (below) never saves: every write goes through here, and it checks demoActive
+const save = () => { if (BOOTH || demoActive) return; try { localStorage.setItem(STORE, JSON.stringify(SAVE)); } catch (e) {} };
 // Easy slows the whole game down evenly: same rules and same balance, more time to read and react
 const EASY_SPEED = 0.6;
 const reduceMotion = () => !SAVE.motion || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -95,7 +96,7 @@ function demoGame() {
 }
 function showTitle() {
   if (modal) closeModal();
-  titling = true; playing = false; chIndex = DEMO_CH; acc = 0;
+  titling = true; playing = false; chIndex = DEMO_CH; acc = 0; idle = 0;
   V.loadChapter(CHAPTERS[DEMO_CH]);
   demoGame();
   AUDIO.chapter(CHAPTERS[DEMO_CH].n, true);
@@ -122,19 +123,160 @@ function fitTitle() {
 addEventListener('resize', fitTitle);
 function titleFocus(d) { const bs = [...document.querySelectorAll('#title .menu button')]; const i = bs.indexOf(document.activeElement); bs[(i + d + bs.length) % bs.length].focus(); }
 
+// ---------------------------------------------------------------- attract mode
+// Leave the title alone for 20 s and the game plays itself, like an arcade cabinet: Chapter 1, wave 4 ("Write the
+// plan"), played by a scripted good player with the real controls: raise Towers I want to 4, Apply, let the robot
+// build, start the wave, answer a quick question right, and clear the wave. Any key, click, tap or gamepad button
+// ends it at once and goes back to the title, and that input does nothing else. Nothing is saved while it runs.
+//   ?demo=1          start the demo straight away and loop it (title for 2 s, then the demo), for recording
+//   ?demo=1&label=0  the same without the "DEMO · press any key" label
+//   ?idle=<seconds>  test only: a shorter idle time before the demo starts
+// It never starts by itself with reduced motion (the M setting or prefers-reduced-motion); ?demo=1 still works.
+const QS = new URLSearchParams(location.search);
+const DEMO_URL = QS.get('demo') === '1';
+const DEMO_LABEL = QS.get('label') !== '0';
+const IDLE = Number(QS.get('idle')) > 0 ? Number(QS.get('idle')) : 20;   // seconds
+const DEMO_SPEED = 2;      // the game's own ×2 speed, so a whole wave fits in about half a minute
+const DEMO_MAX = 50;       // seconds: a safety stop, whatever happens
+// idle time is counted in the title's own frames (at most 0.1 s a frame, like the game clock), so a page that is
+// hidden, or a machine too busy to draw, doesn't start the demo out of the blue
+let demoActive = false, demoLoop = DEMO_URL, demo = null, idle = 0;
+const demoCh = CHAPTERS.findIndex((c) => c.id === 'meadow');
+function startDemo() {
+  if (demoActive || !titling || modal) return;
+  leaveTitle();
+  demoActive = true;
+  demo = { t: 0, step: 'nudge', wait: 1.2, saved: JSON.stringify(SAVE) };
+  if (DEMO_URL) AUDIO.setOn(false);
+  document.body.classList.add('demo');
+  $('#demoLabel').hidden = !DEMO_LABEL;
+  chIndex = demoCh; playing = false; acc = 0; planFold = null; kc = null;
+  const ch = CHAPTERS[demoCh];
+  // every Field Guide card counts as seen, so no card interrupts; then straight to wave 4, as a player who got there
+  G = createGame({ chapter: ch.id, known: Object.keys(GUIDE), seed: 7 });
+  for (let i = 0; i < 3; i++) { G.S.phase = 'won'; G.next(); }
+  V.loadChapter(ch);
+  AUDIO.chapter(ch.n, false);
+  V.setNight(SAVE.theme === 'dark');
+  const th = V.theme(), dark = th.dark || SAVE.theme === 'dark';
+  document.body.style.background = `linear-gradient(180deg, ${dark ? '#0d1530' : th.sky[0]}, ${dark ? '#24305a' : th.sky[1]})`;
+  $('#chName').textContent = `· Chapter ${ch.n}: ${ch.name}`;
+  renderAll();
+}
+function stopDemo() {
+  if (!demoActive) return;
+  demoActive = false;
+  // belt and braces: whatever the demo touched in memory goes back as it was, so a later save can't carry it
+  const keep = JSON.parse(demo.saved); for (const k of Object.keys(SAVE)) if (!(k in keep)) delete SAVE[k]; Object.assign(SAVE, keep);
+  demo = null;
+  document.body.classList.remove('demo');
+  $('#demoLabel').hidden = true;
+  $('#toast').replaceChildren(); $('#float').replaceChildren();
+  AUDIO.setOn(SAVE.sound !== false && !demoLoop);
+  showTitle();
+}
+// the scripted player: one step at a time, timed in real seconds, so it reads like someone playing
+function demoTick(dt) {
+  const d = demo; d.t += dt; d.wait -= dt;
+  if (d.t > DEMO_MAX) { stopDemo(); return; }
+  if (d.wait > 0) return;
+  const S = G.S, flash = (field) => { const el = document.querySelector(`#plan [data-field="${field}"]`); if (el) { el.classList.add('kfocus'); setTimeout(() => el.classList.remove('kfocus'), 350); } };
+  switch (d.step) {
+    case 'nudge':   // press + on Towers I want until it says 4, as the wave's card asks
+      if (S.draft.want < 4) { G.nudge('want', 1); SFX('click'); renderPlan(); flash('want'); d.wait = 0.55; }
+      else { d.step = 'apply'; d.wait = 0.6; }
+      break;
+    case 'apply': doApply(); SFX('click'); d.step = 'build'; d.wait = 0.5; break;
+    case 'build':   // wait for the robot to build all four (or a few seconds), then start
+      if (G.copies().filter((t) => t.state === 'up').length >= 4 || (d.built = (d.built || 0) + 1) > 12) { d.step = 'start'; d.wait = 0.8; } else d.wait = 0.25;
+      break;
+    case 'start': doStart(); d.step = 'play'; d.qAt = 9; d.wait = 0.25; break;
+    case 'play':
+      if (S.phase === 'won') { d.step = 'won'; d.wait = 0.6; break; }
+      if (S.phase !== 'wave') { stopDemo(); return; }
+      d.qAt -= 0.25;
+      if (d.qAt <= 0 && !d.asked) { const q = G.quickQuestion(); if (q) { d.asked = true; d.q = q; quizCard(q, null, 'quick'); d.step = 'answer'; d.wait = 1.8; break; } }
+      d.wait = 0.25;
+      break;
+    case 'answer': {  // pick the right answer, the same way answerQuiz marks it, then go back to the wave
+      const q = d.q;
+      $('#card').querySelectorAll('[data-ans]').forEach((b) => { b.disabled = true; if (+b.dataset.ans === q.a) b.classList.add('right'); });
+      G.answerQuick(q.id, q.a); SFX('right'); renderHud();
+      d.step = 'back'; d.wait = 1.6;
+      break;
+    }
+    case 'back': closeModal(); d.step = 'play'; d.wait = 0.25; break;
+    case 'won': waveWon(); d.step = 'end'; d.wait = 4; break;
+    case 'end': stopDemo(); return;
+    default:
+  }
+}
+// what the game does with its own events, minus everything that saves or teaches: sounds, gold and a few toasts
+function demoEvents(events) {
+  for (const e of events) {
+    const snd = { shot: 'shot', blast: 'blast', served: 'coin', leak: 'leak', 'wave-start': 'start', build: 'pop', fuse: 'no', zap: 'zap' }[e.type];
+    if (snd) SFX(snd);
+    if (e.type === 'break') toast('💥 A raider\'s bomb broke a tower! The robot builds a new one.');
+    if (e.type === 'leak') floatText('−♥', null, '#ff6b6b');
+    if (e.type === 'served' && !reduceMotion()) floatGold(e);
+    if (e.type === 'won') SFX('win');
+  }
+  if (events.some((e) => ['build', 'ready', 'remove', 'break', 'apply'].includes(e.type))) { renderPlan(); renderPalette(); }
+}
+// any input on the title restarts the idle clock; during the demo it ends the demo and is swallowed whole
+const PRESS = ['keydown', 'pointerdown', 'mousedown', 'touchstart', 'wheel', 'contextmenu'];
+const RELEASE = ['keyup', 'pointerup', 'mouseup', 'touchend', 'click', 'dblclick', 'auxclick'];
+let swallowKeys = new Set(), swallowUntil = 0;
+const eat = (e) => { e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault(); };
+for (const type of PRESS) addEventListener(type, (e) => {
+  idle = 0;
+  if (!demoActive) { if (type !== 'wheel') demoLoop = false; return; }
+  eat(e);
+  if (type === 'keydown') swallowKeys.add(e.code || e.key); else swallowUntil = performance.now() + 1000;
+  demoLoop = false; stopDemo();
+}, { capture: true, passive: false });
+for (const type of RELEASE) addEventListener(type, (e) => {
+  if (type === 'keyup') { if (swallowKeys.delete(e.code || e.key)) eat(e); return; }
+  if (performance.now() < swallowUntil) { eat(e); if (type === 'click') swallowUntil = 0; }
+}, { capture: true, passive: false });
+// held keys repeat: keep eating the one that ended the demo until it is let go
+addEventListener('keydown', (e) => { if (swallowKeys.has(e.code || e.key) && e.repeat) eat(e); }, { capture: true });
+addEventListener('pointermove', () => { if (!demoLoop) idle = 0; }, { capture: true, passive: true });
+function demoIdle(dt) {
+  if (!titling || modal || demoActive) return;
+  idle += dt;
+  if (demoLoop) { if (idle >= 2) startDemo(); return; }
+  if (!reduceMotion() && idle >= IDLE) startDemo();
+}
+
 // ---------------------------------------------------------------- loop
 let last = performance.now(), acc = 0, time = 0, loopClock = 0;
 function frame(now) {
   // never negative: the first frame's timestamp can be older than the moment the script finished loading, and a
   // negative step used to leave the game clock seconds in debt, so the first wave stood still until it was paid back
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
-  if (G && titling) {
+  if (!held) tick(dt, true);
+  requestAnimationFrame(frame);
+}
+// one frame of the game; tests can hold the clock and call it themselves (RC.tick), so a busy machine can't skew them
+let held = false;
+function tick(dt, draw) {
+  if (G && demoActive) {
+    const events = [];
+    if (!modal) { acc += dt * DEMO_SPEED; while (acc >= T.dt) { G.step(T.dt); events.push(...G.S.events); acc -= T.dt; } demoEvents(events); }
+    time += modal ? dt * 0.2 : dt;
+    V.sync(G, modal ? 0 : dt * DEMO_SPEED, time, events);
+    if (!modal) renderLive();
+    AUDIO.setLevel(G.S.phase === 'wave' ? 1 : 0);
+    pollPad();
+    if (demoActive) demoTick(dt);
+  } else if (G && titling) {
     const events = [];
     if (!modal) {
       acc += dt; while (acc >= T.dt) { G.step(T.dt); events.push(...G.S.events); acc -= T.dt; }
       if (G.S.phase !== 'wave') { if (G.S.phase === 'build' && G.S.wi < G.ch.waves.length - 1) { G.next(); G.start(); } if (G.S.phase !== 'wave') demoGame(); }
     }
-    time += dt; V.sync(G, modal ? 0 : dt, time, events); pollPad();
+    time += dt; V.sync(G, modal ? 0 : dt, time, events); pollPad(); demoIdle(dt);
   } else if (G) {
     const running = !paused && !modal;
     const events = [];
@@ -149,8 +291,7 @@ function frame(now) {
     if (running) { renderLive(); quickTick(dt * speed * (SAVE.easy ? EASY_SPEED : 1)); }
     AUDIO.setLevel(G.S.phase === 'wave' ? (G.wave().boss ? 2 : 1) : 0);
   }
-  V.render();
-  requestAnimationFrame(frame);
+  if (draw) V.render();
 }
 
 // ---------------------------------------------------------------- events from the game
@@ -756,6 +897,17 @@ function pollPad() {
   const b = (i) => gp.buttons[i] && gp.buttons[i].pressed;
   const press = (i) => { const now = b(i), was = padPrev[i]; padPrev[i] = now; return now && !was; };
   const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+  // a gamepad counts as input too: on the title it restarts the idle clock, in the demo it ends it, and the button
+  // that did it is marked as already down, so it doesn't also press Play when the title comes back
+  const anyPad = gp.buttons.some((x) => x && x.pressed) || Math.abs(ax) > 0.6 || Math.abs(ay) > 0.6;
+  if (anyPad) {
+    if (!demoActive) idle = 0;
+    if (demoActive || demoLoop) {
+      const wasDemo = demoActive; demoLoop = false;
+      if (wasDemo) { gp.buttons.forEach((x, i) => { padPrev[i] = !!(x && x.pressed); }); padPrev.l = padPrev.r = padPrev.u = padPrev.d = 1; stopDemo(); return; }
+    }
+  }
+  if (demoActive) return;
   const dir = press(14) || (ax < -0.6 && !padPrev.l && (padPrev.l = 1)) ? [-1, 0] : press(15) || (ax > 0.6 && !padPrev.r && (padPrev.r = 1)) ? [1, 0] : press(12) || (ay < -0.6 && !padPrev.u && (padPrev.u = 1)) ? [0, -1] : press(13) || (ay > 0.6 && !padPrev.d && (padPrev.d = 1)) ? [0, 1] : null;
   if (Math.abs(ax) < 0.3) { padPrev.l = 0; padPrev.r = 0; } if (Math.abs(ay) < 0.3) { padPrev.u = 0; padPrev.d = 0; }
   if (modal) {
@@ -783,6 +935,8 @@ window.RC = {
   get G() { return G; }, title: () => titling, showTitle, CHAPTERS, QUIZ, T, KINDS, versionExists, V: () => V, startChapter, titleScreen, knowledgeCheck,
   guide: () => SAVE.guide.slice(), guideBook, teachWave, knowAll: () => { SAVE.guide = Object.keys(GUIDE); if (G) SAVE.guide.forEach((k) => G.learn(k)); },
   quick: () => { quickNext = 0; quickTick(0); return !!quickShown; }, askQuick, towerCard,
+  demo: () => demoActive, demoStep: () => demo && demo.step, startDemo, stopDemo,
+  hold: (on) => { held = !!on; last = performance.now(); }, tick: (dt, n = 1, draw = true) => { for (let i = 0; i < n; i++) tick(dt, draw && i === n - 1); },
   modal: () => modal && modal.kind, clock: () => loopClock, audio: () => AUDIO.state(), closeModal, answer: (i) => answerQuiz(i), skipWhy: () => { const ok = $('#whyOk'); if (ok) { ok.disabled = false; ok.click(); } },
   step: (sec) => { const n = Math.round(sec / T.dt); const ev = []; for (let i = 0; i < n; i++) { G.step(T.dt); ev.push(...G.S.events); } handleEvents(ev); renderAll(); return ev; },
 };
@@ -791,4 +945,5 @@ $('#bTheme').textContent = SAVE.theme === 'dark' ? 'Day' : 'Night';
 $('#bMotion').textContent = SAVE.motion ? 'Motion on' : 'Motion off';
 $('#bSound').textContent = SAVE.sound !== false ? '🔊' : '🔇';
 showTitle();
+if (DEMO_URL) startDemo();
 requestAnimationFrame(frame);

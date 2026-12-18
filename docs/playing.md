@@ -16,6 +16,8 @@ The full rules and every control. The short version is in the [README](../README
 - The **big question** between waves gives a **star**, a big gold reward and a **power-up**. Spend stars on **upgrades** that last all game.
 - After the boss wave, pass the chapter's **knowledge check** (every question right; misses come back) to open the next chapter.
 - **Easy** runs the whole game slower with the same rules. **Booth mode** (`reconcile.html?booth`) opens every chapter and saves nothing.
+- **Attract mode:** leave the title alone for 20 seconds and the game plays itself, like an arcade cabinet: Chapter 1's "Write the plan" wave, at ×2 speed, with a **DEMO · press any key** label. A scripted good player raises Towers I want to 4, presses Apply, lets the robot build, answers a quick question right and clears the wave, then the title comes back. Any key, click, tap or gamepad button ends it at once and does nothing else. The demo saves nothing. It doesn't start by itself with reduced motion (M or `prefers-reduced-motion`).
+- **Recording the demo:** `reconcile.html?demo=1` starts it straight away and loops it (the title for 2 seconds, then the demo, again and again) with the sound off; add `&label=0` to hide the label. Input stops the loop; after that the page behaves as usual and the demo comes back after 20 idle seconds. `?idle=<seconds>` shortens the idle time, for tests only.
 
 ## Controls
 

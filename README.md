@@ -56,7 +56,7 @@ Every fact the game states has its official source in [`docs/facts.md`](docs/fac
 | Zoom and move the view | Wheel or pinch; right-drag or two fingers | | |
 | Light or dark, motion, sound | Night, Motion, 🔊 | L, M, S | |
 
-**The goal:** keep visitors happy until the boss wave is beaten, answer the questions for gold and stars, then pass the chapter's knowledge check to open the next island. Lose all ten hearts and the wave starts again after a card that explains why. **Modes:** *Easy* runs the whole game slower with the same rules, and **booth mode** (`reconcile.html?booth`) opens every chapter and saves nothing. Every rule, tower and control: [`docs/playing.md`](docs/playing.md).
+**The goal:** keep visitors happy until the boss wave is beaten, answer the questions for gold and stars, then pass the chapter's knowledge check to open the next island. Lose all ten hearts and the wave starts again after a card that explains why. **Modes:** *Easy* runs the whole game slower with the same rules, **booth mode** (`reconcile.html?booth`) opens every chapter and saves nothing, and **attract mode** plays a wave by itself after 20 s on the title (`reconcile.html?demo=1` starts and loops it, `&label=0` hides its label). Every rule, tower and control: [`docs/playing.md`](docs/playing.md).
 
 ## Screenshots
 
