@@ -608,10 +608,10 @@ function waveWon() {
     <div class="btns"><button class="key" id="bNext" data-autofocus>${last ? 'Knowledge check →' : 'Next wave →'}</button></div>`, 'won');
 }
 function waveLost() {
-  if (!G || G.S.phase !== 'lost' || G.S._card === 'lost' + G.S.t) return;
+  if (!G || G.S.phase !== 'lost' || G.S._card === 'lost' + G.S.losses) return;
   if (modal) { setTimeout(waveLost, 400); return; }
   const w = G.wave();
-  G.S._card = 'lost' + G.S.t;
+  G.S._card = 'lost' + G.S.losses; // not the wave clock: a retry can lose again at the very same second
   whyCard(`Wave ${G.S.wi + 1} lost`, `<p>Too many visitors left unhappy.</p><div class="why"><b>Why:</b> ${esc(w.why)}</div><p>The wave starts again from where it began, so you can try it with what you just learned.</p>`, 'Try again', () => { G.next(); renderAll(); });
 }
 function handsOff() {

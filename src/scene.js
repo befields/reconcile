@@ -139,9 +139,24 @@ export function createScene(canvas) {
   let roadDist = () => 99, nearSite = () => false, rackSlots = [], propsGroup = null;
   const pads = new Map();
 
+  // Removed objects (towers, visitors, machines, pads) free what they hold on the GPU. Many models share
+  // geometry and materials, so free() only queues the object; once a frame flushFree() disposes the
+  // geometry and materials that nothing left in the scene still uses (and never those marked shared).
+  // Material textures stay: the label textures are cached and reused.
+  const freeQ = [];
+  function free(root) { if (root) freeQ.push(root); }
+  function flushFree() {
+    if (!freeQ.length) return;
+    const used = new Set(); scene.traverse((o) => { if (o.geometry) used.add(o.geometry); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => used.add(m)); });
+    for (const root of freeQ.splice(0)) root.traverse((o) => {
+      if (o.geometry && !o.geometry.userData.shared && !used.has(o.geometry)) o.geometry.dispose();
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (!m.userData?.shared && !used.has(m)) m.dispose(); });
+    });
+  }
   function disposeWorld() {
     if (!world) return;
     scene.remove(world);
+    flushFree();
     world.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && !o.material.userData?.shared) { (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (m.map && !labelCache.has(m.map)) {} m.dispose(); }); } });
     sites.clear(); machines.clear(); towers.clear(); visitors.clear(); pads.clear(); pickables.length = 0;
     torches = []; swirls = []; lavaMats = []; glowBits = []; fx.length = 0;
@@ -645,7 +660,7 @@ export function createScene(canvas) {
   }
   function setPips(model, lv) {
     const p = model.userData.pips; if (!p || p.children.length === lv) return;
-    while (p.children.length) p.remove(p.children[0]);
+    while (p.children.length) { const c = p.children[0]; p.remove(c); c.geometry.dispose(); }
     for (let i = 0; i < lv; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), pipMat); m.position.set(-0.3 + i * 0.3, 0.55, 0.9); p.add(m); }
   }
 
@@ -796,7 +811,7 @@ export function createScene(canvas) {
     // machines (server racks): lights show how much room is used
     const ids = S.machines.map((m) => m.id);
     for (const sm of S.machines) if (!machines.has(sm.id)) buildMachine(sm, time > 1 && machines.size > 0);
-    for (const [id, m] of machines) if (!ids.includes(id)) { world.remove(m.group); machines.delete(id); }
+    for (const [id, m] of machines) if (!ids.includes(id)) { world.remove(m.group); free(m.group); machines.delete(id); }
     for (const sm of S.machines) {
       const m = machines.get(sm.id); if (!m) continue;
       if (m.group.userData.grow != null) { m.group.userData.grow += dt * 2.2; const k = Math.min(1, m.group.userData.grow); m.group.scale.setScalar(easeBack(k)); if (k >= 1) delete m.group.userData.grow; }
@@ -811,7 +826,7 @@ export function createScene(canvas) {
     // spots (stone pads)
     const spotIds = new Set(S.spots.map((p) => p.id));
     for (const sp of S.spots) if (!pads.has(sp.id)) buildPad(sp);
-    for (const [id, pd] of pads) if (!spotIds.has(id)) { world.remove(pd.group); const i = pickables.indexOf(pd.hit); if (i >= 0) pickables.splice(i, 1); pads.delete(id); }
+    for (const [id, pd] of pads) if (!spotIds.has(id)) { world.remove(pd.group); free(pd.group); const i = pickables.indexOf(pd.hit); if (i >= 0) pickables.splice(i, 1); pads.delete(id); }
     for (const sp of S.spots) {
       const pd = pads.get(sp.id);
       if (pd.group.userData.grow != null) { pd.group.userData.grow += dt * 4; const k = Math.min(1, pd.group.userData.grow); pd.group.scale.setScalar(easeBack(k)); if (k >= 1) delete pd.group.userData.grow; }
@@ -897,13 +912,13 @@ export function createScene(canvas) {
         if (ud.arm && ud.bell) ud.arm.rotation.z *= 0.92;
         if (ud.coins) {
           const n = Math.min(8, Math.floor((S.vaultStore[t.ord] || 0) / 4));
-          if (ud.coins.children.length !== n) { while (ud.coins.children.length > n) ud.coins.remove(ud.coins.children[ud.coins.children.length - 1]); while (ud.coins.children.length < n) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 14), coinMat); c.position.y = ud.coins.children.length * 0.08; ud.coins.add(c); } }
+          if (ud.coins.children.length !== n) { while (ud.coins.children.length > n) { const c = ud.coins.children[ud.coins.children.length - 1]; ud.coins.remove(c); c.geometry.dispose(); } while (ud.coins.children.length < n) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.07, 14), coinMat); c.position.y = ud.coins.children.length * 0.08; ud.coins.add(c); } }
         }
         // greyed out when the machine is down
         v.model.traverse((o) => { if (o.isMesh && o !== ud.crystal && o !== ud.zone) { if (t.state === 'lost') { if (!o.userData.orig) { o.userData.orig = o.material; o.material = greyMat; } } else if (o.userData.orig) { o.material = o.userData.orig; o.userData.orig = null; } } });
       }
     }
-    for (const [id, v] of towers) if (!seen.has(id)) { if (v.model.userData.drone) world.remove(v.model.userData.drone); if (v.beam) world.remove(v.beam); if (v.state === 'up' || v.state === 'building' || v.state === 'warming' || v.state === 'pullfail') puff(v.group.position.x, v.group.position.z, 0xe8e2d4, 6); world.remove(v.group); towers.delete(id); }
+    for (const [id, v] of towers) if (!seen.has(id)) { if (v.model.userData.drone) { world.remove(v.model.userData.drone); free(v.model.userData.drone); } if (v.beam) { world.remove(v.beam); free(v.beam); } if (v.state === 'up' || v.state === 'building' || v.state === 'warming' || v.state === 'pullfail') puff(v.group.position.x, v.group.position.z, 0xe8e2d4, 6); world.remove(v.group); free(v.group); towers.delete(id); }
 
     // visitors
     const vs = new Set();
@@ -934,7 +949,7 @@ export function createScene(canvas) {
       u.fg.scale.x = Math.max(0.001, r.hp / r.max); u.fg.position.x = -0.43 * (1 - r.hp / r.max);
       u.hb.quaternion.copy(camera.quaternion);
     }
-    for (const [id, v] of visitors) if (!vs.has(id)) { world.remove(v); visitors.delete(id); }
+    for (const [id, v] of visitors) if (!vs.has(id)) { world.remove(v); free(v); visitors.delete(id); }
 
     // robot and plan board
     robot.visible = S.plan.on; board.visible = S.plan.on;
@@ -1030,7 +1045,7 @@ export function createScene(canvas) {
     if (wide) camera.setViewOffset(W, H, -W * 0.17, 0, W, H); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
-  function render() { if (titleCam) aimTitle(); tiltH.enabled = tiltV.enabled = tiltOn; composer.render(); }
+  function render() { flushFree(); if (titleCam) aimTitle(); tiltH.enabled = tiltV.enabled = tiltOn; composer.render(); }
 
   // ---------- picking ----------
   const ray = new THREE.Raycaster(); const ndc = new THREE.Vector2();
