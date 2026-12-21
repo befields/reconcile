@@ -77,6 +77,32 @@ check(versionExists(6) && !versionExists(7), 'versions 1-6 exist, 7+ do not');
   check(low >= 8 - 2, `rolling update: at least 6 of 8 towers stay up (lowest ${low})`);
   check(G.copies().filter((t) => t.state === 'up' && t.ver === 2).length === 8, 'rolling update finishes with 8 towers on model 2');
 }
+// 8b. ...and an old copy that is already down doesn't count as available: with two old copies down,
+// the rolling update removes those first and keeps the 6 that still serve until new ones are up.
+{
+  const G = createGame({ chapter: 'snow' }); const S = G.S;
+  G.setDraft('want', 8); G.apply(); G.advance(10);
+  G.copies().slice(0, 2).forEach((t) => { t.state = 'oom'; });
+  G.setDraft('ver', 2); G.apply();
+  let low = 99; for (let i = 0; i < 400; i++) { G.step(T.dt); low = Math.min(low, G.copies().filter((t) => t.state === 'up').length); }
+  check(low >= 8 - 2, `rolling update with 2 old copies down: never fewer than 6 serving (lowest ${low})`);
+}
+// 8c. Events keep their own name: a served visitor is a "served" event (coins, sounds and unlocks listen for it).
+{
+  const G = createGame({ chapter: 'meadow' }); G.S.gold = 9999;
+  for (let i = 0; i < 4; i++) { const p = G.suggest(); G.placeAt(p.x, p.z, 'copy'); }
+  G.advance(10); G.start();
+  const evs = G.advance(30);
+  check(evs.some((e) => e.type === 'served' && e.visitor && e.reward > 0) && !evs.some((e) => e.type in KINDS), `served events are named "served" and carry the visitor's kind (${evs.filter((e) => e.type === 'served').length} served)`);
+}
+// 8d. Losing the same wave again at the very same second still counts as a new loss (the retry card keys on it).
+{
+  const G = createGame({ chapter: 'meadow' }); const S = G.S;
+  const p0 = G.suggest(); G.placeAt(p0.x, p0.z, 'copy'); G.advance(10);
+  G.start(); S.hearts = 0; G.step(T.dt);
+  const t1 = S.t, n1 = S.losses; G.next(); const p1 = G.suggest(); G.placeAt(p1.x, p1.z, 'copy'); G.advance(10); G.start(); S.hearts = 0; G.step(T.dt);
+  check(S.phase === 'lost' && n1 === 1 && S.losses === 2 && S.t === t1, `a second loss at the very same second is counted separately (t ${t1.toFixed(2)} then ${S.t.toFixed(2)}, losses ${S.losses})`);
+}
 // Weapon towers: unlock by gold earned, wear visitors down but never finish them, upgrade and sell.
 {
   const G = createGame({ chapter: 'meadow' }); const S = G.S;

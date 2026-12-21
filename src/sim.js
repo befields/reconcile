@@ -110,7 +110,7 @@ export function createGame(opts = {}) {
     power: Object.assign({ freeze: 1, boost: 0, golden: 0 }, opts.power || {}), fx: { freeze: 0, boost: 0, golden: 0 }, powerTurn: 0,
   };
   let rand = rng(S.seed + ch.n * 101);
-  const ev = (type, data = {}) => S.events.push({ type, ...data });
+  const ev = (type, data = {}) => S.events.push({ ...data, type }); // type last: data can't overwrite it
   const wave = () => ch.waves[S.wi];
   const has = (tool) => (wave().tools || []).includes(tool);
   const memOn = () => !!(ch.memory || wave().memory);
@@ -505,8 +505,9 @@ export function createGame(opts = {}) {
       const room = Math.max(0, Math.min(want - fresh.length, want + surge - all.length));
       if (room > 0) create(room);
       const now = copies();
-      const newNotAvail = now.filter((t) => t.tpl === key && !isAvail(t)).length;
-      let canRemove = now.length - (want - unav) - newNotAvail;
+      // like a Deployment's maxUnavailable: count the copies that are really available (an old copy that
+      // isn't up doesn't count), and remove old ones only while at least want - unav stay available
+      let canRemove = now.filter(isAvail).length - (want - unav);
       const oldSorted = old.slice().sort((a, b) => (isAvail(a) - isAvail(b)) || b.id - a.id);
       const drop = [];
       for (const t of oldSorted) {
@@ -738,13 +739,13 @@ export function createGame(opts = {}) {
     const coinMul = (1 + 0.25 * S.ups.coins) * (S.fx.golden > 0 ? 2 : 1);
     for (const r of S.reqs) {
       if (r.done) continue;
-      if (r.hp <= 0) { r.done = true; const g2 = Math.round(KINDS[r.type].reward * coinMul); S.gold += g2; S.earned += g2; S.served++; ev('served', { id: r.id, type: r.type, reward: g2 }); }
+      if (r.hp <= 0) { r.done = true; const g2 = Math.round(KINDS[r.type].reward * coinMul); S.gold += g2; S.earned += g2; S.served++; ev('served', { id: r.id, visitor: r.type, reward: g2 }); }
       else if (r.d >= paths[r.path].len) { r.done = true; S.hearts -= r.type === 'boss' ? 5 : 1; S.waveLeaks++; ev('leak', { id: r.id, path: r.path }); }
     }
     S.reqs = S.reqs.filter((r) => !r.done);
 
     if (S.hearts <= 0) {
-      S.hearts = 0; S.phase = 'lost';
+      S.hearts = 0; S.phase = 'lost'; S.losses = (S.losses || 0) + 1;
       const w = wave();
       S.misses.push({ kind: 'wave', wave: w.id, title: w.title, why: w.why });
       ev('lost', { wi: S.wi });
